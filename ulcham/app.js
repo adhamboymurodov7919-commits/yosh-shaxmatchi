@@ -1,4 +1,5 @@
-import { DEFAULT_CHART, findMarks, measure, sizeIndex } from './core.js';
+import { ADULT_MIN_CM, DEFAULT_CHART, SHOE_CM, childIndex, chestFrom, findMarks, measure, sizeIndex } from './core.js';
+import { arSupported, startAR } from './ar.js';
 
 const $ = id => document.getElementById(id);
 const video = document.querySelector('#live video'), overlay = document.querySelector('#live canvas');
@@ -8,24 +9,41 @@ const store = {
 };
 const num = id => parseFloat(String($(id).value).replace(',', '.'));
 const radio = n => document.querySelector(`input[name=${n}]:checked`).value;
+const framed = self !== top; // claude.ai yoki boshqa ilova ichida
 const fmt = (x, d = 0) => x.toFixed(d).replace('.', ',');
 
 // ---------- Sozlamalar ----------
-const FIELDS = ['height', 'refCm', 'distance'];
-let chart = store.get('ulcham.chart', structuredClone(DEFAULT_CHART));
+const FIELDS = ['refCm', 'distance']; // bo'y saqlanmaydi: oldingi mijozning soni yangisiga o'tib qolmasin
+let chart = { ...structuredClone(DEFAULT_CHART), ...store.get('ulcham.chart', {}) };
 {
-  const s = store.get('ulcham.setup', {});
+  const s = store.get('ulcham.setup2', {});
   for (const f of FIELDS) if (s[f]) $(f).value = s[f];
   for (const n of ['sex', 'mode']) { const e = document.querySelector(`input[name=${n}][value="${s[n]}"]`); if (e) e.checked = true; }
   if ('shoes' in s) $('shoes').checked = s.shoes;
 }
+let arState = null; // null: tekshirilmoqda, true/false
+function layout() {
+  const mode = radio('mode'), direct = mode === 'known' && radio('sex') === 'bola';
+  for (const m of ['ar', 'known', 'wall']) $(m).hidden = mode !== m;
+  $('files').hidden = mode === 'ar' || direct; $('arTips').hidden = mode !== 'ar'; $('camTips').hidden = mode === 'ar';
+  $('open').hidden = mode === 'ar' && arState === false;
+  $('open').textContent = mode === 'ar' ? 'O\'lchashni boshlash' : direct ? 'Razmerni ko\'rsatish' : 'Kamerani ochish';
+  $('arLink').hidden = !(framed && arState === false);
+  $('arNote').textContent = arState !== false ? 'Telefon polni va masofani o\'zi sezadi. Siz oyoq va bosh tepasini belgilaysiz, kattalarda yelkaning ikki chetini ham.'
+    : framed ? 'Bu sahifa ichida telefonning o\'lchash imkoniyati yopiq. Alohida sahifada oching.'
+    : 'Bu telefon yoki brauzerda o\'lchash ishlamaydi. Android telefonda Chrome va "Google Play Services for AR" kerak. Hozircha boshqa usulni tanlang.';
+}
 function saveSetup() {
-  $('known').hidden = radio('mode') !== 'known';
-  $('wall').hidden = radio('mode') !== 'wall';
-  store.set('ulcham.setup', { sex: radio('sex'), mode: radio('mode'), shoes: $('shoes').checked, ...Object.fromEntries(FIELDS.map(f => [f, $(f).value])) });
+  layout();
+  store.set('ulcham.setup2', { sex: radio('sex'), mode: radio('mode'), shoes: $('shoes').checked, ...Object.fromEntries(FIELDS.map(f => [f, $(f).value])) });
 }
 $('setup').addEventListener('input', e => { if (e.target.type !== 'file') saveSetup(); });
-saveSetup();
+layout();
+arSupported().then(ok => {
+  arState = ok;
+  if (ok && !store.get('ulcham.setup2', null)) document.querySelector('input[value=ar]').checked = true;
+  layout();
+});
 const options = () => ({ sex: radio('sex'), mode: radio('mode'), shoes: $('shoes').checked, height: num('height'), refCm: num('refCm'), distance: num('distance') });
 
 // Xato matni va, kerak bo'lsa, mijozga emas, sotuvchiga bajariladigan qadamlar
@@ -35,7 +53,6 @@ function fail(text, steps = [], withLink = false) {
   $('copy').hidden = !withLink; $('link').hidden = true; $('copy').textContent = 'Havolani nusxalash';
   if (text) $('errBox').scrollIntoView({ block: 'center' });
 }
-const framed = self !== top; // claude.ai yoki boshqa ilova ichida
 const pageLink = framed ? 'https://claude.ai/artifact/KRyY8aMGvzDsTWsvLS2DCu' : location.href;
 $('copy').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(pageLink); $('copy').textContent = 'Nusxalandi'; }
@@ -44,12 +61,16 @@ $('copy').addEventListener('click', async () => {
 const PICK = 'Yoki telefonning oddiy kamerasida suratga oling, keyin shu yerda "Rasm tanlash"ni bosing. Natija bir xil.';
 function validate() {
   const o = options();
-  if (o.mode === 'known' && !(o.height >= 140 && o.height <= 215)) return 'Bo\'yni 140 dan 215 sm gacha yozing. Ilova kattalar uchun.';
+  const child = o.sex === 'bola';
+  if (o.mode === 'known' && !o.height) return 'Avval mijozning bo\'yini yozing.';
+  if (o.mode === 'known' && child && !(o.height >= 50 && o.height <= 175)) return 'Bolaning bo\'yini 50 dan 175 sm gacha yozing.';
+  if (o.mode === 'known' && !child && o.height < ADULT_MIN_CM) return 'Bo\'yi 150 sm dan past. Yuqorida "Bola"ni tanlang.';
+  if (o.mode === 'known' && !child && o.height > 215) return 'Bo\'yni 215 sm gacha yozing.';
   if (o.mode === 'wall' && !(o.refCm >= 20 && o.refCm <= 220)) return 'Belgi uzunligini 20 dan 220 sm gacha yozing.';
   if (o.mode === 'wall' && !(o.distance >= 1.5 && o.distance <= 8)) return 'Masofani 1,5 dan 8 metrgacha yozing.';
   return '';
 }
-function show(id) { for (const s of ['setup', 'live', 'result']) $(s).hidden = s !== id; scrollTo(0, 0); }
+function show(id) { for (const s of ['setup', 'live', 'arView', 'result']) $(s).hidden = s !== id; scrollTo(0, 0); }
 function busy(text, part) {
   $('busy').hidden = !text; $('busyText').textContent = text || '';
   if (part == null) $('bar').removeAttribute('value'); else $('bar').value = part;
@@ -128,7 +149,21 @@ function drawMarks(g, m, u, W, text) {
   g.strokeStyle = '#f9cf1c'; g.lineWidth = u; g.setLineDash([u * 4, u * 3]);
   g.beginPath(); for (const y of [m.top, m.heel]) { g.moveTo(hx, y); g.lineTo(m.cx, y); } g.stroke(); g.setLineDash([]);
   tapeLine(g, hx, m.top, hx, m.heel, u); tapeLine(g, m.left, m.rowY, m.right, m.rowY, u);
-  if (text) { label(g, text.h, hx - u * 10, (m.top + m.heel) / 2, u, W); label(g, text.s, m.right + u * 10, m.rowY, u, W); }
+  if (text) { label(g, text.h, hx - u * 10, (m.top + m.heel) / 2, u, W); if (text.s) label(g, text.s, m.right + u * 10, m.rowY, u, W); }
+}
+
+// ---------- Telefonning o'lchash imkoniyati (ARCore, WebXR orqali) ----------
+async function measureAR(o) {
+  try {
+    show('arView');
+    const r = await startAR({ root: $('arView'), hint: $('arHint'), num: $('arNum'), cross: $('cross'), mark: $('arMark'), back: $('arBack'), close: $('arClose') }, o.sex !== 'bola');
+    if (!r) return show('setup');
+    shot = { height: r.height - (o.shoes ? SHOE_CM : 0), shoulder: r.shoulder, how: 'o\'lchangan' };
+    $('tape').value = ''; show('result'); render();
+  } catch (e) {
+    console.error(e); show('setup');
+    fail('O\'lchash rejimi ochilmadi.', ['Play Market\'dan "Google Play Services for AR"ni o\'rnating yoki yangilang.', 'Chrome so\'rasa, kamera va AR uchun ruxsat bering.', 'Bo\'lmasa, "O\'zim yozaman"ni tanlab, bo\'yini lenta bilan o\'lchab yozing.']);
+  }
 }
 
 // ---------- Jonli kamera ----------
@@ -136,6 +171,9 @@ let stream = null, timer = 0;
 async function openCamera() {
   const bad = validate(); if (bad) return fail(bad);
   fail('');
+  const o = options();
+  if (o.mode === 'ar') return measureAR(o);
+  if (o.mode === 'known' && o.sex === 'bola') { shot = { height: o.height, how: 'yozilgan' }; show('result'); return render(); }
   if (!navigator.mediaDevices?.getUserMedia) return noCamera();
   try {
     store.set('ulcham.asked', Date.now());
@@ -176,7 +214,7 @@ function tick(model) {
       else {
         const k = w / liveCanvas.width, m = Object.fromEntries(Object.entries(r.marks).map(([a, v]) => [a, v * k])), o = options();
         const v = o.mode === 'known' && !r.problem ? measure(m, o) : null;
-        drawMarks(overlay.getContext('2d'), m, Math.max(w, h) / 500, w, v && { h: fmt(v.height) + ' sm', s: fmt(v.shoulder) + ' sm' });
+        drawMarks(overlay.getContext('2d'), m, Math.max(w, h) / 500, w, v && { h: fmt(v.height) + ' sm (yozilgan)', s: fmt(v.shoulder) + ' sm' });
         hint(r.problem || 'Tayyor. Sariq tugmani bosing');
       }
     } catch (e) { console.error(e); }
@@ -232,10 +270,15 @@ async function finish(canvas) {
 }
 function render() {
   if (!shot) return;
-  const o = options(), v = measure(shot.marks, o), rows = chart[o.sex], tape = num('tape');
-  const hasTape = tape >= 60 && tape <= 170, waiting = !shot.refSet;
+  const o = options(), rows = chart[o.sex], child = o.sex === 'bola', tape = num('tape');
+  const v = shot.marks ? measure(shot.marks, { ...o, sex: child ? 'erkak' : o.sex }) : { height: shot.height, shoulder: shot.shoulder, chest: child ? NaN : chestFrom(o.sex, shot.height, shot.shoulder) };
+  const waiting = !!shot.marks && !shot.refSet, how = shot.how || (o.mode === 'known' ? 'yozilgan' : 'o\'lchangan');
+  $('photoBox').hidden = !shot.marks; $('lH').textContent = `Bo'y (${how})`;
+  $('boxS').hidden = child; $('boxC').hidden = child; $('tapeBox').hidden = child; $('toChild').hidden = true;
+  if (child || (!waiting && v.height < ADULT_MIN_CM)) return renderChild(v, waiting, child, rows);
+  const hasTape = tape >= 60 && tape <= 170;
   const chest = hasTape ? tape : v.chest, i = waiting && !hasTape ? null : sizeIndex(rows, chest);
-  const odd = !waiting && !hasTape && (v.height < 140 || v.height > 215 || v.shoulder < 34 || v.shoulder > 68);
+  const odd = !waiting && !hasTape && (v.height > 215 || v.shoulder < 34 || v.shoulder > 68);
   const ok = i !== null && !odd;
   $('size').textContent = ok ? rows[i][1] : '?'; $('letter').textContent = ok ? rows[i][2] : '';
   const near = ok ? [rows[i - 1], rows[i + 1]].filter(Boolean).map(r => `${r[1]} (${r[2]})`).join(' yoki ') : '';
@@ -247,9 +290,24 @@ function render() {
   $('rC').textContent = hasTape ? fmt(tape) + ' sm' : waiting ? '?' : '≈' + fmt(v.chest) + ' sm';
   $('diff').textContent = hasTape && !waiting ? `Ilova taxmini ${fmt(v.chest)} sm edi, farqi ${fmt(Math.abs(v.chest - tape))} sm.` : 'Lenta bilan o\'lchangan son aniqroq razmer beradi.';
   $('problem').textContent = shot.problem || ''; $('problem').hidden = !shot.problem;
-  drawPhoto(waiting ? null : { h: fmt(v.height) + ' sm', s: fmt(v.shoulder) + ' sm' });
+  drawPhoto(waiting ? null : { h: `${fmt(v.height)} sm (${how})`, s: fmt(v.shoulder) + ' sm' });
   drawChart(rows, ok ? i : -1);
 }
+function renderChild(v, waiting, chosen, rows) {
+  const i = chosen && !waiting ? childIndex(rows, v.height) : null, next = i !== null && rows[i + 1];
+  $('size').textContent = i !== null ? rows[i][1] : '?'; $('letter').textContent = i !== null ? rows[i][2] : '';
+  $('near').textContent = waiting ? 'O\'ngdagi ikki qizil nuqtani devordagi belgining ikki uchiga suring.'
+    : !chosen ? `Bo'yi ${fmt(v.height)} sm chiqdi. Bu bola bo'lsa, razmeri bo'yiga qarab tanlanadi.`
+    : i === null ? 'Bu bo\'y bolalar jadvalida yo\'q. Kattalar uchun "Erkak" yoki "Ayol"ni tanlang.'
+    : `Bolalar razmeri bo'yga qarab.${next ? ` O'sishga: ${next[1]} (${next[2]}).` : ''} Yosh taxminiy.`;
+  $('toChild').hidden = chosen || waiting;
+  $('rH').textContent = waiting ? '?' : fmt(v.height) + ' sm';
+  if (!chosen) { $('boxS').hidden = $('boxC').hidden = $('tapeBox').hidden = true; }
+  $('problem').textContent = shot.problem || ''; $('problem').hidden = !shot.problem;
+  drawPhoto(waiting ? null : { h: `${fmt(v.height)} sm`, s: '' });
+  drawChart(rows, i ?? -1);
+}
+$('toChild').addEventListener('click', () => { document.querySelector('input[value=bola]').checked = true; saveSetup(); render(); });
 const photo = $('photo');
 let drag = null;
 function handles() {
@@ -260,6 +318,7 @@ function handles() {
 }
 const unit = () => shot.canvas.width / (photo.clientWidth || 360) * 1.15; // ekranda bir xil qalinlik
 function drawPhoto(text) {
+  if (!shot.marks) return;
   const c = shot.canvas, m = shot.marks, u = unit(), g = photo.getContext('2d');
   photo.width = c.width; photo.height = c.height;
   g.drawImage(c, 0, 0); drawMarks(g, m, u, c.width, text);
@@ -295,18 +354,19 @@ photo.addEventListener('pointermove', e => {
 });
 for (const t of ['pointerup', 'pointercancel']) photo.addEventListener(t, () => { if (drag) { drag = null; render(); } });
 $('tape').addEventListener('input', render);
-$('again').addEventListener('click', () => { shot = null; photo.width = photo.height = 1; show('setup'); });
+$('again').addEventListener('click', () => { shot = null; $('height').value = ''; photo.width = photo.height = 1; show('setup'); });
 addEventListener('resize', () => { if (shot) render(); });
 
 // ---------- Razmer jadvali ----------
 function drawChart(rows, on) {
-  const body = $('chart');
+  const body = $('chart'), child = radio('sex') === 'bola';
+  $('c0').textContent = child ? 'Bo\'yi, sm gacha' : 'Ko\'krak, sm'; $('c2').textContent = child ? 'Yosh' : 'Harf';
   if (body.childElementCount !== rows.length || body.dataset.sex !== radio('sex')) {
     body.dataset.sex = radio('sex');
     body.replaceChildren(...rows.map((r, i) => {
       const tr = document.createElement('tr');
       r.forEach((v, j) => {
-        const inp = Object.assign(document.createElement('input'), { value: v, inputMode: j < 2 ? 'decimal' : 'text', maxLength: 6 });
+        const inp = Object.assign(document.createElement('input'), { value: v, inputMode: j < 2 ? 'decimal' : 'text', maxLength: 9 });
         inp.setAttribute('aria-label', ['Ko\'krak', 'Raqam', 'Harf'][j] + ' ' + (i + 1));
         inp.addEventListener('change', () => {
           const n = parseFloat(inp.value.replace(',', '.'));
