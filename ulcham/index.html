@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="uz"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ulcham</title>
+<meta name="claude:search" content="Ulcham: do'kon sotuvchisi uchun kiyim razmerini taxmin qiladigan ilova. Telefon kamerasi mijozning bo'yi va yelkasini belgilaydi, natijani 56 / XXL kabi ko'rsatadi. Sariq santimetr lenta uslubida. Clothing size estimator, body measuring camera app.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#16140d);--ink:light-dark(#1a1710,#f7f2df);--soft:light-dark(#f4f0e2,#25221a);--mute:light-dark(#635d4c,#b5ad97);--line:light-dark(#8f8871,#7d765f);--tape:#f9cf1c;--on:#1a1710;--red:light-dark(#c4261d,#ff7a6b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.num,output{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:700;line-height:1.05;margin:0}
+h2{font-size:24px}p{margin:0}
+main{max-width:560px;margin:auto;padding:0 16px 32px;display:grid;gap:20px}
+.hero{background:var(--tape);color:var(--on)}
+.hero>div{max-width:560px;margin:auto;padding:20px 16px 0;display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:12px}
+.hero h1{font-size:44px}.hero p{margin:10px 0 20px;max-width:24em}
+.hero svg{width:100%;align-self:end;display:block}
+.ruler{height:16px;background:repeating-linear-gradient(90deg,var(--on) 0 2px,#0000 2px 50px) 0 0/auto 16px,repeating-linear-gradient(90deg,var(--on) 0 1px,#0000 1px 10px) 0 100%/auto 8px repeat-x;background-color:var(--tape)}
+fieldset{border:0;margin:0;padding:0;display:grid;gap:10px}legend{font-weight:600;margin-bottom:8px;padding:0}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);border:2px solid var(--ink);border-radius:8px;overflow:hidden}
+.seg label{position:relative;display:grid;place-items:center;text-align:center;min-height:48px;padding:6px 8px;font-weight:600;line-height:1.2;cursor:pointer}
+.seg input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.seg label:has(:checked){background:var(--ink);color:var(--bg)}
+.seg label:has(:focus-visible){outline:3px solid var(--red);outline-offset:-5px}
+.row{display:flex;gap:12px;align-items:center;justify-content:space-between}
+.row input,.row select{width:130px;min-height:48px;border:2px solid var(--ink);border-radius:8px;background:var(--bg);color:var(--ink);font:600 20px Barlow,sans-serif;padding:0 10px}
+.check{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}.check input{width:24px;height:24px;accent-color:var(--ink);flex:none}
+button,.btn{font:600 17px/1.2 Barlow,sans-serif;min-height:52px;border-radius:8px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);padding:10px 16px;cursor:pointer;display:grid;place-items:center;text-align:center;width:100%}
+.main{background:var(--tape);border-color:var(--tape);color:var(--on)}
+.btn{position:relative}.btn input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+:focus-visible,.btn:has(:focus-visible){outline:3px solid var(--red);outline-offset:2px}
+.stack{display:grid;gap:10px}.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.note{color:var(--mute);font-size:15px}.warn{color:var(--red);font-weight:600}
+ol{margin:0;padding-left:1.3em;display:grid;gap:4px}
+#live{position:fixed;inset:0;background:#0b0a07;z-index:5}
+#live video,#live canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#hint{position:absolute;left:12px;right:12px;top:12px;background:var(--tape);color:var(--on);font-weight:600;padding:10px 14px;border-radius:8px;text-align:center}
+#errBox{border:2px solid var(--red);border-radius:8px;padding:14px}#link{width:100%;min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);padding:0 8px}
+.shoot{position:absolute;left:0;right:0;bottom:0;padding:16px 16px 28px;display:grid;grid-template-columns:1fr 84px 1fr;align-items:center;gap:12px;background:linear-gradient(#0000,#000a)}
+.shoot button{background:#0b0a07;color:#fff;border-color:#fff}
+#snap{width:84px;height:84px;border-radius:50%;background:var(--tape);border:5px solid #fff}
+#band{background:var(--tape);color:var(--on)}
+#band>div{max-width:560px;margin:auto;padding:14px 16px 12px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 18px;align-items:center}
+#size{font-size:76px;line-height:.9;white-space:nowrap}#letter{font-size:52px;line-height:.95}
+#near{font-weight:500;line-height:1.3}
+#photo{display:block;width:100%;background:#0b0a07;border-radius:8px}
+dl{margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}dt{color:var(--mute);font-size:15px}dd{margin:0;font-size:30px}
+details{border-top:2px solid var(--ink);padding-top:4px}summary{font-weight:600;min-height:44px;display:flex;align-items:center;cursor:pointer}summary::before{content:"+";width:1.2em;font-size:22px}details[open] summary::before{content:"\2212"}
+table{width:100%;border-collapse:collapse}th{text-align:left;font-weight:600;font-size:15px}td{padding:3px 6px 3px 0}
+td input{width:100%;min-height:44px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:500 16px Barlow,sans-serif;padding:0 8px}
+tr.on td input{background:var(--tape);color:var(--on);border-color:var(--tape)}
+progress{width:100%;height:12px;accent-color:var(--on)}
+#busy{position:fixed;inset:0;z-index:9;background:var(--tape);color:var(--on);display:grid;place-content:center;gap:14px;padding:24px;text-align:center}
+</style></head><body>
+
+<section id="setup">
+ <div class="hero"><div>
+  <div><h1>Mijoz razmerini o'lchash</h1><p>Kamera bo'y va yelkani belgilaydi, ilova taxminiy razmerni aytadi.</p></div>
+  <svg viewBox="0 0 150 190" aria-hidden="true">
+   <g fill="#1a1710"><circle cx="80" cy="31" r="15"/><path d="M80 50c-18 0-31 5-33 18l-5 55c0 7 10 7 11 0l5-36v95h20v-58h4v58h20V87l5 36c1 7 11 7 11 0l-5-55c-2-13-15-18-33-18z"/></g>
+   <g stroke="#c4261d" stroke-width="3" fill="none"><path d="M18 16v166M10 16h16M10 182h16M47 66h66M47 57v18M113 57v18"/></g>
+   <g fill="#c4261d" font-family="Barlow Condensed,sans-serif" font-weight="700" font-size="16"><text x="24" y="42">176</text><text x="118" y="63">53</text></g>
+  </svg></div></div>
+ <div class="ruler"></div>
+ <main style="padding-top:20px">
+  <fieldset><legend>Mijoz</legend><div class="seg">
+   <label><input type="radio" name="sex" value="erkak" checked>Erkak</label><label><input type="radio" name="sex" value="ayol">Ayol</label></div></fieldset>
+  <fieldset><legend>Bo'yi</legend><div class="seg">
+   <label><input type="radio" name="mode" value="known" checked>Mijoz aytadi</label><label><input type="radio" name="mode" value="wall">Devordagi belgi bilan o'lchash</label></div>
+   <div id="known" class="row"><label for="height">Bo'yi, sm</label><input id="height" type="number" inputmode="decimal" min="140" max="215" value="176"></div>
+   <div id="wall" class="stack" hidden>
+    <p class="note">Kamera masofani o'zi bilmaydi. Shuning uchun devorga uzunligi aniq belgi yopishtiring, mijoz yonida, devorga suyanib tursin.</p>
+    <div class="row"><label for="refCm">Belgi uzunligi (tik), sm</label><input id="refCm" type="number" inputmode="decimal" min="20" max="220" value="100"></div>
+    <div class="row"><label for="distance">Telefondan devorgacha, metr</label><input id="distance" type="number" inputmode="decimal" step="0.1" min="1.5" max="8" value="3"></div>
+    <p class="note">A4 qog'ozni tik yopishtirsangiz, 29.7 yozing. Uzunroq belgi aniqroq.</p>
+   </div>
+   <label class="check"><input id="shoes" type="checkbox" checked>Mijoz oyoq kiyimda (2,5 sm hisobga olinadi)</label></fieldset>
+  <div id="errBox" class="stack" role="alert" hidden><p id="err" class="warn"></p><ol id="steps"></ol><button id="copy" hidden>Havolani nusxalash</button><input id="link" readonly hidden aria-label="Havola"></div>
+  <div class="stack"><button id="open" class="main">Kamerani ochish</button>
+   <div class="two"><label class="btn">Suratga olish<input id="cam" type="file" accept="image/*" capture="environment"></label><label class="btn">Rasm tanlash<input id="pick" type="file" accept="image/*"></label></div></div>
+  <div class="stack"><h2>Yaxshi natija uchun</h2><ol>
+   <li>Kurtka, qalin kiyim va bosh kiyimini yechsin. Keng kiyim razmerni kattalashtiradi.</li>
+   <li>To'g'ri qarab, qo'llarini tushirib tursin.</li>
+   <li>3 metrcha uzoqdan, telefonni ko'krak balandligida tik ushlang.</li>
+   <li>Boshdan oyoqgacha to'liq ko'rinsin, kadrda bitta odam bo'lsin.</li></ol>
+   <p class="note">Surat faqat shu telefonda ishlanadi. Hech qayerga yuborilmaydi va saqlanmaydi. Suratga olishdan oldin mijozdan ruxsat so'rang.</p></div>
+ </main>
+</section>
+
+<section id="live" hidden aria-label="Kamera"><video playsinline muted></video><canvas></canvas><div id="hint" role="status"></div>
+ <div class="shoot"><button id="close">Yopish</button><button id="snap" aria-label="O'lchash"></button><span></span></div></section>
+
+<section id="result" hidden>
+ <div id="band"><div><output id="size" class="num"></output><div><div id="letter" class="num"></div></div><p id="near" style="grid-column:1/-1"></p></div></div>
+ <div class="ruler"></div>
+ <main style="padding-top:16px">
+  <p id="problem" class="warn" role="status" hidden></p>
+  <canvas id="photo" aria-label="Mijoz surati va o'lchov belgilari"></canvas>
+  <p class="note">Belgi noto'g'ri tursa, qizil nuqtasini barmoq bilan suring. Yelkada 1 sm xato ko'krakda 2,4 sm farq beradi.</p>
+  <dl><div><dt>Bo'y</dt><dd class="num" id="rH"></dd></div><div><dt>Yelka (tashqi)</dt><dd class="num" id="rS"></dd></div><div><dt>Ko'krak</dt><dd class="num" id="rC"></dd></div></dl>
+  <div class="stack"><div class="row"><label for="tape">Ko'krakni lenta bilan o'lchadingizmi? Yozing, sm</label><input id="tape" type="number" inputmode="decimal" min="60" max="170"></div><p id="diff" class="note">Lenta bilan o'lchangan son aniqroq razmer beradi.</p></div>
+  <button id="again" class="main">Yangi mijoz</button>
+  <details><summary>Razmer jadvali (o'zgartirish mumkin)</summary><p class="note" style="margin-bottom:8px">Har brendning jadvali boshqacha. O'zgartirsangiz, shu telefonda saqlanadi.</p>
+   <table><thead><tr><th>Ko'krak, sm</th><th>Raqam</th><th>Harf</th></tr></thead><tbody id="chart"></tbody></table><button id="reset" style="margin-top:10px">Boshlang'ich jadvalga qaytarish</button></details>
+  <details><summary>Bu son qanchalik aniq?</summary><p>Razmer ko'krak aylanasidan chiqadi, ilova esa uni bo'y va yelkadan taxmin qiladi. 6 068 kishining qo'lda olingan o'lchovlarida (AQSH armiyasi, ANSUR II) shu formula erkaklarning 86 foizida, ayollarning 78 foizida ko'pi bilan bitta razmerga adashdi. Kamera va kiyim xatosi bunga qo'shiladi, shuning uchun qo'shni razmerni ham kiydirib ko'ring.</p></details>
+ </main>
+</section>
+<div id="busy" hidden><h2 id="busyText"></h2><progress id="bar" max="1"></progress></div>
+<script type="module" src="app.js"></script>
+</body></html>
