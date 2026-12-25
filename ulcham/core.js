@@ -1,32 +1,56 @@
-// Hisob-kitob qismi: DOM'ga bog'liq emas, alohida tekshirsa bo'ladi.
+// Hisob-kitob qismi: DOM'ga bog'liq emas, alohida tekshirsa bo'ladi. Uzunliklar sm da.
 
-// ANSUR II (4082 erkak, 1986 ayol) bo'yicha chiziqli regressiya:
-// ko'krak = a + b*bo'y + c*yelka (hammasi sm; yelka = deltasimon mushaklar orasidagi tashqi kenglik).
-export const MODEL = {
-  erkak: { a: -9.925, b: -0.043, c: 2.417 },
-  ayol: { a: -5.016, b: -0.049, c: 2.393 },
-};
 export const SHOE_CM = 2.5;
 export const BODY_OFFSET_M = 0.12; // devorga suyangan odamning o'rta tekisligi devordan shuncha oldinda
-
-// [ko'krak aylanasi (sm), raqam, harf]
-export const DEFAULT_CHART = {
-  erkak: [[84,42,'XXS'],[88,44,'XS'],[92,46,'S'],[96,48,'M'],[100,50,'L'],[104,52,'L'],[108,54,'XL'],[112,56,'XXL'],[116,58,'XXL'],[120,60,'3XL'],[124,62,'3XL'],[128,64,'4XL'],[132,66,'5XL']],
-  ayol: [[80,40,'XS'],[84,42,'XS'],[88,44,'S'],[92,46,'M'],[96,48,'M'],[100,50,'L'],[104,52,'XL'],[108,54,'XL'],[112,56,'XXL'],[116,58,'3XL'],[120,60,'3XL'],[124,62,'4XL']],
-};
-
-// Bolalar razmeri bo'yga teng: [bo'yi shu sm gacha, razmer, taxminiy yosh]
-DEFAULT_CHART.bola = [[62,62,'3 oy'],[68,68,'6 oy'],[74,74,'9 oy'],[80,80,'1 yosh'],[86,86,'1,5 yosh'],[92,92,'2 yosh'],[98,98,'3 yosh'],[104,104,'4 yosh'],[110,110,'5 yosh'],[116,116,'6 yosh'],[122,122,'7 yosh'],[128,128,'8 yosh'],[134,134,'9 yosh'],[140,140,'10 yosh'],[146,146,'11 yosh'],[152,152,'12 yosh'],[158,158,'13 yosh'],[164,164,'14 yosh']];
 export const ADULT_MIN_CM = 150;
 
-// Bola uchun bo'yidan kichik bo'lmagan birinchi razmer (1 sm gacha farq kechiriladi)
-export function childIndex(chart, height) {
-  if (height < chart[0][0] - 12) return null;
-  const i = chart.findIndex(r => r[0] >= height - 1);
-  return i < 0 ? null : i;
+// ---------- Razmer jadvallari ----------
+// Manba: "Kiyim o'lchamlari jadvali (O'zbekiston)". Har qatorda oraliqning yuqori chegarasi turadi,
+// pastki chegara oldingi qatordan kelib chiqadi. Ikki qator orasiga tushsa, kattarog'i olinadi.
+export const COLUMNS = {
+  erkak: ['RU', 'Harf', 'Ko\'krak', 'Bel', 'Jinsi', 'Yoqa'],
+  ayol: ['RU', 'Harf', 'EU', 'Ko\'krak', 'Bel', 'Son'],
+  bola: ['Bo\'y', 'Yosh', 'RU', 'Ko\'krak'],
+};
+export const DEFAULT_CHART = {
+  erkak: [['44','XXS',89,73,'28','37'],['46','XS',93,77,'30','38'],['48','S',97,83,'32','39'],['50','M',101,89,'33–34','40–41'],['52','L',105,95,'36','42'],['54','XL',109,101,'38','43–44'],['56','XXL',113,107,'40','45'],['58','3XL',117,113,'42','46'],['60','4XL',121,119,'44','47']],
+  ayol: [['40','XXS','34',81,63,89],['42','XS','36',85,67,93],['44','S','38',89,71,97],['46','M','40',93,75,101],['48','L','42',97,79,105],['50','XL','44',102,84,110],['52','XXL','46',107,89,115],['54','3XL','48',113,95,121],['56','4XL','50',119,101,127]],
+  bola: [[56,'0–2 oy','18',36],[62,'2–4 oy','20',40],[68,'4–6 oy','22',44],[74,'6–9 oy','24',48],[80,'9–12 oy','24–26',52],[86,'12–18 oy','26',52],[92,'1,5–2 yosh','28',54],[98,'2–3 yosh','28–30',55],[104,'3–4 yosh','30',56],[110,'4–5 yosh','30–32',58],[116,'5–6 yosh','32',60],[122,'6–7 yosh','32–34',62],[128,'7–8 yosh','34',64],[134,'8–9 yosh','34–36',67],[140,'9–10 yosh','36',70],[146,'10–11 yosh','38',73],[152,'11–12 yosh','38–40',76],[158,'12–13 yosh','40',80],[164,'13–14 yosh','42',84]],
+};
+export const COL = { erkak: { chest: 2, waist: 3 }, ayol: { chest: 3, waist: 4, hip: 5 }, bola: { height: 0, chest: 3 } };
+
+// Yuqori chegarasi qiymatdan kichik bo'lmagan birinchi qator. Jadvaldan tashqarida: -1 (kichik), rows.length (katta)
+export function rowFor(rows, col, value) {
+  const v = Math.round(value);
+  if (v < rows[0][col] - 7) return -1;
+  const i = rows.findIndex(r => r[col] >= v);
+  return i < 0 ? rows.length : i;
 }
 
-// ---- AR geometriyasi. O'qlar metrda, y yuqoriga qaragan. ----
+// ---------- Tana aylanalari ----------
+// ANSUR II (4082 erkak, 1986 ayol) bo'yicha chiziqli formulalar.
+// Bel va son: a + b*en + c*qalinlik + d*bo'y.
+// Ko'krak: a + b*bo'y + c*ko'krak qalinligi + d*bel eni + e*bel qalinligi. Ko'krak eni ataylab olinmagan:
+// old suratda qo'l va qo'ltiq uni buzadi, bazadagi eni esa siluetdagidan boshqacha o'lchangan.
+const GIRTH = {
+  erkak: { chest: [19.122, 0.036, 2.095, 0.689, 0.198], waist: [1.084, 1.664, 1.633, -0.001], hip: [2.354, 1.801, 1.332, 0.026] },
+  ayol: { chest: [15.74, 0.033, 2.314, 0.485, 0.084], waist: [3.049, 1.777, 1.402, -0.001], hip: [2.029, 1.816, 1.248, 0.042] },
+};
+// Yonbosh surat bo'lmasa: ko'krak = a + b*bo'y + c*yelka (ancha noaniq)
+const SHOULDER = { erkak: [-9.925, -0.043, 2.417], ayol: [-5.016, -0.049, 2.393] };
+
+// d: {chestD, navelW, navelD, waistW, waistD, hipW, hipD}, sm. Bolani 176 sm li kattaga mutanosib kattalashtirib hisoblaymiz.
+export function girths(sex, height, d) {
+  const k = sex === 'bola' ? 176 / height : 1, g = GIRTH[sex === 'bola' ? 'erkak' : sex], h = height * k, c = g.chest;
+  const two = (m, w, t) => (m[0] + m[1] * w * k + m[2] * t * k + m[3] * h) / k;
+  return {
+    chest: (c[0] + c[1] * h + c[2] * d.chestD * k + c[3] * d.navelW * k + c[4] * d.navelD * k) / k,
+    waist: two(g.waist, d.waistW, d.waistD), hip: two(g.hip, d.hipW, d.hipD),
+  };
+}
+export const chestFromShoulder = (sex, height, shoulder) => { const m = SHOULDER[sex]; return m[0] + m[1] * height + m[2] * shoulder; };
+
+// ---------- AR geometriyasi (metr, y yuqoriga) ----------
 // Kadr markazidan chiqqan nur: view.transform.matrix va projectionMatrix'dan
 export function centerRay(m, p) {
   const x = p[8] / p[0], y = p[9] / p[5], d = [0, 1, 2].map(i => m[i] * x + m[4 + i] * y - m[8 + i]), l = Math.hypot(...d);
@@ -35,97 +59,143 @@ export function centerRay(m, p) {
 // Mijoz turgan joydan o'tgan, kameraga qaragan tik tekislik
 export function facingPlane(foot, eye) {
   const x = foot[0] - eye[0], z = foot[2] - eye[2], l = Math.hypot(x, z);
-  return { foot, n: [x / l, 0, z / l], u: [-z / l, 0, x / l], dist: l };
+  return { foot, n: [x / l, 0, z / l], u: [-z / l, 0, x / l] };
 }
-// Nur tekislikni qayerda kesadi: {x: yon tomonga, y: poldan balandlik}, metrda
-export function onPlane(plane, ray) {
-  const { foot, n, u } = plane, k = ray.d[0] * n[0] + ray.d[2] * n[2];
+// Nur tekislikni qayerda kesadi: {x: yon tomonga, y: poldan balandlik}
+export function onPlane({ foot, n, u }, ray) {
+  const k = ray.d[0] * n[0] + ray.d[2] * n[2];
   if (k < 0.05) return null;
   const t = ((foot[0] - ray.o[0]) * n[0] + (foot[2] - ray.o[2]) * n[2]) / k, q = ray.o.map((v, i) => v + ray.d[i] * t);
   return { x: (q[0] - foot[0]) * u[0] + (q[2] - foot[2]) * u[2], y: q[1] - foot[1] };
 }
 
-export function chestFrom(sex, height, shoulder) {
-  const m = MODEL[sex];
-  return m.a + m.b * height + m.c * shoulder;
-}
+// ---------- Suratdan belgilar ----------
+// O'lchov joylarining poldan balandligi, bo'yga nisbatan (ANSUR II o'rtachasi)
+const LEVEL = { chest: 0.733, waist: 0.601, hip: 0.508 };
+const FOCAL = 0.8; // orqa kameraning odatdagi fokusi, kadrning uzun tomoniga nisbatan
 
-// Eng yaqin qator. Jadval chegarasidan 3 sm dan ko'p chiqsa null.
-export function sizeIndex(chart, chest) {
-  let best = -1, d = Infinity;
-  chart.forEach((r, i) => { const x = Math.abs(r[0] - chest); if (x < d) { d = x; best = i; } });
-  return d <= 3 || (chest > chart[0][0] && chest < chart.at(-1)[0]) ? best : null;
-}
-
-// marks: rasm pikselida {top, heel, left, right, refA, refB}
-export function measure(marks, o) {
-  const span = marks.heel - marks.top, shoe = o.shoes ? SHOE_CM : 0;
-  let scale, height;
-  if (o.mode === 'known') {
-    height = o.height;
-    scale = span / (height + shoe);
-  } else {
-    const wall = Math.abs(marks.refB - marks.refA) / o.refCm;
-    scale = wall * o.distance / (o.distance - BODY_OFFSET_M);
-    height = span / scale - shoe;
-  }
-  const shoulder = (marks.right - marks.left) / scale;
-  return { scale, height, shoulder, chest: chestFrom(o.sex, height, shoulder) };
-}
-
-// Niqob (0..1) va 33 nuqtadan bosh tepasi, tovon va yelkaning tashqi chetlarini topadi.
-export function findMarks(lm, mask, mw, mh, w, h) {
-  const px = i => ({ x: lm[i].x * w, y: lm[i].y * h });
-  const ls = px(11), rs = px(12), nose = px(0), hl = px(29), hr = px(30);
-  const heel = (hl.y + hr.y) / 2, cx = (ls.x + rs.x) / 2, sy = (ls.y + rs.y) / 2;
-  const joint = Math.abs(ls.x - rs.x), body = heel - nose.y;
-  const at = (x, y) => !mask ? 0 : mask[Math.min(mh - 1, Math.max(0, y)) * mw + Math.min(mw - 1, Math.max(0, x))];
+// view: 'front' | 'side'. lm: 33 nuqta (0..1), mask: 0..1 qiymatlar, w,h: surat o'lchami, heightCm: taxminiy bo'y
+export function findBody(view, sex, lm, mask, mw, mh, w, h, heightCm = 165) {
+  const px = i => ({ x: lm[i].x * w, y: lm[i].y * h }), mid = (a, b) => ({ x: (px(a).x + px(b).x) / 2, y: (px(a).y + px(b).y) / 2 });
   const kx = mw / w, ky = mh / h, T = 0.5;
+  const at = (x, y) => mask && x >= 0 && y >= 0 && x < mw && y < mh ? mask[y * mw + x] : 0;
+  const sh = mid(11, 12), hp = mid(23, 24), an = mid(27, 28), nose = px(0), ear = mid(7, 8);
+  const joint = Math.abs(px(11).x - px(12).x), body = Math.max(px(29).y, px(30).y) - nose.y;
 
-  // Bosh tepasi: burun ustidagi tor ustunlarda yuqoriga
-  let top = Infinity;
-  const half = Math.max(1, Math.round(joint * 0.12 * kx)), nx = Math.round(nose.x * kx);
-  for (let x = nx - half; mask && x <= nx + half; x++) {
-    let y = Math.round(nose.y * ky);
-    while (y > 0 && at(x, y - 1) >= T) y--;
-    top = Math.min(top, y);
-  }
-  // Yelka: bo'g'imdan sal pastgacha bo'lgan qatorlarda eng keng joy
-  let left = null, right = null, rowY = sy, bestW = 0;
-  const edge = (x, y, s) => {
-    while (x > 0 && x < mw - 1 && at(x + s, y) >= T) x += s;
-    const a = at(x, y), b = at(x + s, y);
-    return x + s * (a > b ? Math.min(1, Math.max(0, (a - T) / (a - b))) : 0);
-  };
-  for (let y = Math.round(sy * ky); mask && y <= Math.round((sy + body * 0.045) * ky); y++) {
-    const c = Math.round(cx * kx);
-    if (at(c, y) < T) continue;
-    const l = edge(c, y, -1), r = edge(c, y, 1);
-    if (r - l > bestW) { bestW = r - l; left = (l + 0.5) / kx; right = (r + 0.5) / kx; rowY = y / ky; }
-  }
-  // Tovon yerga tekkan joy. Model tovonni balandroq qo'yadi, poyabzal uchi esa kameraga yaqin bo'lgani
-  // uchun pastroq ko'rinadi: 3 m dan, ko'krak balandligidan olinganda bu farq bo'yning taxminan 7 foizi.
-  let floor = heel;
+  // Bosh tepasi va eng pastki nuqta niqobdan olinadi: nuqtalar bu joylarda yanglishishi mumkin
+  let top = ear.y - body * 0.075, low = Math.max(...[29, 30, 31, 32].map(i => px(i).y));
   if (mask) {
-    let low = 0;
-    const limit = Math.min(mh - 1, Math.round((Math.max(px(31).y, px(32).y) + body * 0.05) * ky));
-    for (const i of [29, 30, 31, 32]) for (let y = limit; y > heel * ky; y--) if (at(Math.round(px(i).x * kx), y) >= T) { low = Math.max(low, y); break; }
-    if (low) floor = Math.max(heel, low / ky - body * 1.08 * 0.07);
+    const span = (low - top) * 0.3, x0 = Math.max(0, Math.round((hp.x - span) * kx)), x1 = Math.min(mw - 1, Math.round((hp.x + span) * kx)), min = Math.max(2, body * 0.02 * kx);
+    const solid = y => { let n = 0; for (let x = x0; x <= x1; x++) if (at(x, y) >= T && ++n >= min) return true; return false; };
+    let a = 0, b = mh - 1;
+    while (a < b && !solid(a)) a++;
+    while (b > a && !solid(b)) b--;
+    if (b - a > mh * 0.2) { top = a / ky; low = (b + 1) / ky; }
   }
-  const maskOk = left !== null && right - left > joint * 0.95 && right - left < joint * 1.9 && top < nose.y * ky;
-  if (!maskOk) { left = cx - joint * 0.62; right = cx + joint * 0.62; rowY = sy; }
-  const topPx = Number.isFinite(top) ? top / ky : nose.y - body * 0.085;
+  // Poyabzalning kameraga yaqin qismi suratda pastroq tushadi, shuni perspektiva bilan qaytaramiz:
+  // telefon tik ushlangan deb, ufq kadr o'rtasida.
+  const dist = FOCAL * Math.max(w, h) * heightCm / 100 / (low - top), near = (view === 'front' ? 0.2 : 0.1) * heightCm / 176;
+  const floor = low - Math.max(0, low - h / 2) * near / Math.max(1, dist), H = floor - top;
 
-  // Turish holati bo'yicha ogohlantirish
+  // Bir qatorda tananing ikki cheti
+  const axis = y => y <= sh.y ? sh.x : y >= hp.y ? hp.x : sh.x + (hp.x - sh.x) * (y - sh.y) / (hp.y - sh.y);
+  const edge = (x, y, s) => {
+    while (at(x + s, y) >= T) x += s;
+    const a = at(x, y), b = at(x + s, y);
+    return x + 0.5 + s * (a > b ? (a - T) / (a - b) : 0);
+  };
+  const run = y => {
+    const r = Math.round(y * ky), c = Math.round(axis(y) * kx);
+    return at(c, r) < T ? null : { l: edge(c, r, -1) / kx, r: edge(c, r, 1) / kx, y };
+  };
+  let armsClose = false;
+  // Qo'l tanaga yopishgan bo'lsa, chetni qo'l chizig'ining ichki tomonida to'xtatamiz
+  const cutArms = q => {
+    for (const [s, e, wr] of [[11, 13, 15], [12, 14, 16]]) {
+      const [a, b] = q.y < px(e).y ? [px(s), px(e)] : [px(e), px(wr)];
+      if (q.y > px(wr).y || Math.abs(b.y - a.y) < 1) continue;
+      const x = a.x + (b.x - a.x) * (q.y - a.y) / (b.y - a.y), inner = H * 0.026;
+      if (x > axis(q.y) && x - inner < q.r) { q.r = x - inner; armsClose = true; }
+      if (x < axis(q.y) && x + inner > q.l) { q.l = x + inner; armsClose = true; }
+    }
+    return q;
+  };
+  const lines = {}, guess = view === 'front' ? { waist: 0.185, hip: 0.2 } : { chest: 0.147, waist: 0.135, hip: 0.142 };
+  let missing = !mask, navel = null;
+  const row = f => { const q = run(floor - f * H); return q && view === 'front' ? cutArms(q) : q; };
+  for (const part of Object.keys(guess)) {
+    const y = floor - LEVEL[part] * H;
+    let q = row(LEVEL[part]);
+    if (part === 'chest') { // oldinga ko'tarilgan qo'l ko'krakning old chetini yopadi: pastdan yuqoriga yurib, chet sakraguncha olamiz
+      const good = { l: null, r: null };
+      for (let f = 0.67; f <= LEVEL.chest + 0.001; f += 0.004) {
+        const t = row(f);
+        if (!t) break;
+        for (const e of ['l', 'r']) {
+          if (good[e] === null) good[e] = { x: t[e], on: true };
+          else if (good[e].on && Math.abs(t[e] - good[e].x) < H * 0.011) good[e].x = t[e];
+          else good[e].on = false;
+        }
+      }
+      if (good.l && good.r) q = { l: good.l.x, r: good.r.x, y };
+    }
+    if (!q || q.r - q.l < H * 0.05 || q.r - q.l > H * 0.42) { q = { l: axis(y) - H * guess[part] / 2, r: axis(y) + H * guess[part] / 2, y }; missing = true; }
+    if (part === 'waist') {
+      navel = { ...q };
+      if (sex === 'ayol') for (let f = 0.61; f < 0.68; f += 0.01) { const t = row(f); if (t && t.r - t.l < q.r - q.l) q = t; } // ayollar jadvalida bel eng ingichka joydan
+    }
+    lines[part] = q;
+  }
+  if (view === 'front') {
+    let best = null;
+    for (let y = sh.y; y <= sh.y + H * 0.045; y += 1 / ky) { const q = run(y); if (q && (!best || q.r - q.l > best.r - best.l)) best = q; }
+    if (!best || best.r - best.l < joint * 0.95 || best.r - best.l > joint * 1.9) best = { l: sh.x - joint * 0.62, r: sh.x + joint * 0.62, y: sh.y };
+    lines.shoulder = best;
+  }
+
   let problem = null;
-  const vis = i => lm[i].visibility ?? 1;
-  const feet = Math.max(px(31).y, px(32).y, hl.y, hr.y);
-  if (topPx <= h * 0.004) problem = 'Bosh kadrga sig\'madi. Biroz orqaga yuring.';
-  else if (feet >= h * 0.995 || Math.min(vis(29), vis(30)) < 0.4) problem = 'Oyoqlar ko\'rinmayapti. Biroz orqaga yuring.';
-  else if (body < h * 0.4) problem = 'Mijoz juda uzoqda. Yaqinroq keling.';
-  else if (joint / (heel - topPx) < 0.15) problem = 'Mijoz kameraga to\'g\'ri qarab tursin.';
-  else if (px(13).y < ls.y + body * 0.08 || px(14).y < rs.y + body * 0.08) problem = 'Mijoz qo\'llarini tushirib tursin.';
-  else if (Math.min(px(25).y - px(23).y, px(26).y - px(24).y) < body * 0.16) problem = 'Mijoz tik tursin.';
-  else if (!maskOk) problem = 'Yelka cheti aniq topilmadi. Belgini qo\'lda suring.';
-  return { marks: { top: topPx, heel: floor, left, right, rowY, cx }, problem, maskOk };
+  const vis = i => lm[i].visibility ?? 1, ratio = joint / H;
+  if (top <= h * 0.004) problem = 'Bosh kadrga sig\'madi. Orqaroq yuring';
+  else if (low >= h * 0.995 || Math.max(vis(29), vis(30)) < 0.4) problem = 'Oyoqlar ko\'rinmayapti. Orqaroq yuring';
+  else if (hp.y - sh.y < H * 0.2 || an.y - hp.y < H * 0.33) problem = 'Mijoz tik tursin';
+  else if (view === 'front' && ratio < 0.15) problem = 'Mijoz kameraga to\'g\'ri qarab tursin';
+  else if (view === 'side' && ratio > 0.12) problem = 'Mijoz yonboshi bilan tursin';
+  else if (view === 'front' && armsClose) problem = 'Qo\'llarini tanasidan biroz uzoqlashtirsin';
+  else if (view === 'side' && [15, 16].some(i => vis(i) > 0.6 && (Math.abs(px(i).x - sh.x) < H * 0.15 || px(i).y > sh.y + H * 0.14))) problem = 'Qo\'llarini to\'g\'ri oldinga ko\'tarsin';
+  return { marks: { top, heel: floor, cx: view === 'front' ? sh.x : hp.x, lines, navel }, problem, missing };
+}
+
+// Suratdagi odam qolipga tushdimi? target: {top, heel, cx} piksel
+export function alignHint(m, target) {
+  const T = target.heel - target.top, H = m.heel - m.top, k = H / T;
+  if (k < 0.9) return 'Yaqinroq keling';
+  if (k > 1.09) return 'Orqaroq yuring';
+  const dx = (m.cx - target.cx) / T, dy = ((m.top + m.heel) - (target.top + target.heel)) / 2 / T;
+  if (Math.abs(dx) > 0.07) return dx > 0 ? 'Telefonni o\'ngroqqa buring' : 'Telefonni chaproqqa buring';
+  if (Math.abs(dy) > 0.05) return dy > 0 ? 'Telefonni pastroqqa qarating' : 'Telefonni balandroqqa qarating';
+  return null;
+}
+
+// Yakuniy o'lchovlar. front, side: marks. o: {sex, height|null, shoes, refCm, distance}
+export function measure(front, side, o) {
+  const shoe = o.shoes ? SHOE_CM : 0, out = { height: o.height };
+  if (!front) return out;
+  let scale;
+  if (o.height) scale = (front.heel - front.top) / (o.height + shoe);
+  else {
+    scale = Math.abs(front.refB - front.refA) / o.refCm * o.distance / (o.distance - BODY_OFFSET_M);
+    out.height = (front.heel - front.top) / scale - shoe;
+  }
+  const len = (q, s) => (q.r - q.l) / s;
+  out.shoulder = len(front.lines.shoulder, scale);
+  if (side) {
+    const s2 = (side.heel - side.top) / (out.height + shoe);
+    // Bel chizig'i qo'lda surilsa, kindik qatoridagi en ham shu nisbatda o'zgaradi
+    const ratio = m => { m.auto ??= m.lines.waist.r - m.lines.waist.l; return (m.lines.waist.r - m.lines.waist.l) / m.auto; };
+    Object.assign(out, girths(o.sex, out.height, {
+      chestD: len(side.lines.chest, s2), navelW: len(front.navel, scale) * ratio(front), navelD: len(side.navel, s2) * ratio(side),
+      waistW: len(front.lines.waist, scale), waistD: len(side.lines.waist, s2), hipW: len(front.lines.hip, scale), hipD: len(side.lines.hip, s2),
+    }));
+  } else if (o.sex !== 'bola') out.chest = chestFromShoulder(o.sex, out.height, out.shoulder);
+  return out;
 }
