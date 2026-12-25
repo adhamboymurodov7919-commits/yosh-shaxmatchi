@@ -1,5 +1,4 @@
-import { ADULT_MIN_CM, COL, COLUMNS, DEFAULT_CHART, SHOE_CM, alignHint, findBody, measure, rowFor } from './core.js';
-import { arSupported, startAR } from './ar.js';
+import { ADULT_MIN_CM, COL, COLUMNS, DEFAULT_CHART, alignHint, findBody, measure, rowFor } from './core.js';
 import { figure } from './figure.js';
 
 const $ = id => document.getElementById(id);
@@ -14,42 +13,20 @@ const framed = self !== top; // claude.ai yoki boshqa ilova ichida
 const fmt = (x, d = 0) => x.toFixed(d).replace('.', ',');
 
 // ---------- Sozlamalar ----------
-const FIELDS = ['refCm', 'distance']; // bo'y saqlanmaydi: oldingi mijozning soni yangisiga o'tib qolmasin
+// Bo'y saqlanmaydi: oldingi mijozning soni yangisiga o'tib qolmasin
 let chart = { ...structuredClone(DEFAULT_CHART), ...store.get('ulcham.chart2', {}) };
 {
   const s = store.get('ulcham.setup2', {});
-  for (const f of FIELDS) if (s[f]) $(f).value = s[f];
-  for (const n of ['sex', 'mode']) { const e = document.querySelector(`input[name=${n}][value="${s[n]}"]`); if (e) e.checked = true; }
+  const e = document.querySelector(`input[name=sex][value="${s.sex}"]`); if (e) e.checked = true;
   if ('shoes' in s) $('shoes').checked = s.shoes;
 }
-let arState = null; // null: tekshirilmoqda, true/false
-function layout() {
-  const mode = radio('mode');
-  for (const m of ['ar', 'known', 'wall']) $(m).hidden = mode !== m;
-  $('open').hidden = mode === 'ar' && arState === false;
-  $('open').textContent = mode === 'ar' ? 'O\'lchashni boshlash' : 'Kamerani ochish';
-  $('byFile').hidden = mode === 'ar';
-  $('byHeight').hidden = !(mode === 'known' && radio('sex') === 'bola');
-  $('arLink').hidden = !(framed && arState === false);
-  $('arNote').textContent = arState !== false ? 'Avval telefon bo\'yini o\'lchaydi: siz oyoq oldidagi polni va bosh tepasini belgilaysiz. Keyin ikki surat olinadi.'
-    : framed ? 'Bu sahifa ichida telefonning o\'lchash imkoniyati yopiq. Alohida sahifada oching.'
-    : 'Bu telefon yoki brauzerda o\'lchash ishlamaydi. Android telefonda Chrome va "Google Play Services for AR" kerak. Hozircha boshqa usulni tanlang.';
-}
-function saveSetup() {
-  layout();
-  store.set('ulcham.setup2', { sex: radio('sex'), mode: radio('mode'), shoes: $('shoes').checked, ...Object.fromEntries(FIELDS.map(f => [f, $(f).value])) });
-}
-$('setup').addEventListener('input', saveSetup);
+const layout = () => { $('byHeight').hidden = radio('sex') !== 'bola'; };
+$('setup').addEventListener('input', () => { layout(); store.set('ulcham.setup2', { sex: radio('sex'), shoes: $('shoes').checked }); });
 layout();
-arSupported().then(ok => {
-  arState = ok;
-  if (ok && !store.get('ulcham.setup2', null)) document.querySelector('input[value=ar]').checked = true;
-  layout();
-});
-const options = () => ({ sex: radio('sex'), mode: radio('mode'), shoes: $('shoes').checked, height: num('height'), refCm: num('refCm'), distance: num('distance') });
+const options = () => ({ sex: radio('sex'), shoes: $('shoes').checked, height: num('height') });
 
 function show(id) {
-  for (const s of ['setup', 'live', 'arView', 'files', 'result']) $(s).hidden = s !== id;
+  for (const s of ['setup', 'live', 'files', 'result']) $(s).hidden = s !== id;
   $(id).querySelector('.slot')?.append($('errBox'));
   scrollTo(0, 0);
 }
@@ -60,7 +37,7 @@ function fail(text, steps = [], withLink = false) {
   $('copy').hidden = !withLink; $('link').hidden = true; $('copy').textContent = 'Havolani nusxalash';
   if (text) $('errBox').scrollIntoView({ block: 'center' });
 }
-const pageLink = framed ? $('arLink').href : location.href;
+const pageLink = framed ? 'https://adhamboymurodov7919-commits.github.io/yosh-shaxmatchi/ulcham/' : location.href;
 $('copy').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(pageLink); $('copy').textContent = 'Nusxalandi'; }
   catch { $('link').value = pageLink; $('link').hidden = false; $('link').focus(); $('link').select(); }
@@ -68,12 +45,10 @@ $('copy').addEventListener('click', async () => {
 const PICK = 'Yoki telefonning oddiy kamerasida suratga oling, keyin shu yerda "Rasm tanlash"ni bosing. Natija bir xil.';
 function validate() {
   const o = options(), child = o.sex === 'bola';
-  if (o.mode === 'known' && !o.height) return 'Avval mijozning bo\'yini yozing.';
-  if (o.mode === 'known' && child && !(o.height >= 50 && o.height <= 175)) return 'Bolaning bo\'yini 50 dan 175 sm gacha yozing.';
-  if (o.mode === 'known' && !child && o.height < ADULT_MIN_CM) return 'Bo\'yi 150 sm dan past. Yuqorida "Bola"ni tanlang.';
-  if (o.mode === 'known' && !child && o.height > 215) return 'Bo\'yni 215 sm gacha yozing.';
-  if (o.mode === 'wall' && !(o.refCm >= 20 && o.refCm <= 220)) return 'Belgi uzunligini 20 dan 220 sm gacha yozing.';
-  if (o.mode === 'wall' && !(o.distance >= 1.5 && o.distance <= 8)) return 'Masofani 1,5 dan 8 metrgacha yozing.';
+  if (!o.height) return 'Avval mijozning bo\'yini yozing.';
+  if (child && !(o.height >= 50 && o.height <= 175)) return 'Bolaning bo\'yini 50 dan 175 sm gacha yozing.';
+  if (!child && o.height < ADULT_MIN_CM) return 'Bo\'yi 150 sm dan past. Yuqorida "Bola"ni tanlang.';
+  if (!child && o.height > 215) return 'Bo\'yni 215 sm gacha yozing.';
   return '';
 }
 function busy(text, part) {
@@ -121,7 +96,7 @@ function analyze(model, canvas, view) {
   try {
     const lm = res.landmarks[0], m = res.segmentationMasks?.[0];
     if (!lm) return null;
-    return findBody(view, cust.sex, lm, m?.getAsFloat32Array(), m?.width, m?.height, canvas.width, canvas.height, cust.height || undefined);
+    return findBody(view, cust.sex, lm, m?.getAsFloat32Array(), m?.width, m?.height, canvas.width, canvas.height, cust.height);
   } finally { res.close(); }
 }
 function draw(src, w, h, max, canvas = document.createElement('canvas')) {
@@ -139,42 +114,18 @@ function begin() {
   if (bad) { fail(bad); return null; }
   fail('');
   const o = options();
-  cust = { sex: o.sex, height: o.mode === 'known' ? o.height : null, how: o.mode === 'known' ? 'yozilgan' : 'o\'lchangan', front: null, side: null, refSet: o.mode !== 'wall', moved: new Set() };
+  cust = { sex: o.sex, height: o.height, front: null, side: null };
   $('tape').value = '';
-  return o;
+  return true;
 }
-$('open').addEventListener('click', async () => {
-  const o = begin();
-  if (!o) return;
-  if (o.mode === 'ar' && !await measureHeight(o)) return;
-  openCamera('front');
-});
+$('open').addEventListener('click', () => { if (begin()) openCamera('front'); });
 $('byFile').addEventListener('click', () => { if (begin()) askFile('front'); });
 $('byHeight').addEventListener('click', () => { if (begin()) finish(); });
 
-// Telefonning o'lchash imkoniyati (ARCore, WebXR orqali)
-async function measureHeight(o) {
-  try {
-    show('arView');
-    const h = await startAR({ root: $('arView'), hint: $('arHint'), num: $('arNum'), cross: $('cross'), mark: $('arMark'), back: $('arBack'), close: $('arClose') });
-    if (!h) { show('setup'); return false; }
-    cust.height = h - (o.shoes ? SHOE_CM : 0);
-    if (cust.sex !== 'bola' && cust.height < ADULT_MIN_CM) { cust.sex = 'bola'; document.querySelector('input[value=bola]').checked = true; cust.switched = true; saveSetup(); }
-    return true;
-  } catch (e) {
-    console.error(e); show('setup');
-    fail('O\'lchash rejimi ochilmadi.', ['Play Market\'dan "Google Play Services for AR"ni o\'rnating yoki yangilang.', 'Chrome so\'rasa, kamera va AR uchun ruxsat bering.', 'Bo\'lmasa, "O\'zim yozaman"ni tanlab, bo\'yini lenta bilan o\'lchab yozing.']);
-    return false;
-  }
-}
 // Surat qabul qilindi: keyingi bosqichga o'tamiz
 function accept(view, shot, live) {
   cust[view] = shot;
-  if (view === 'front') {
-    const m = shot.marks, H = m.heel - m.top;
-    m.refX = Math.min(shot.canvas.width * .95, m.lines.shoulder.r + H * .16); m.refA = m.top + H * .25; m.refB = m.top + H * .75;
-    return live ? openCamera('side') : askFile('side');
-  }
+  if (view === 'front') return live ? openCamera('side') : askFile('side');
   finish();
 }
 function finish() {
@@ -189,19 +140,14 @@ const FIG = .74; // qolip kadr balandligining shuncha qismini egallaydi
 async function openCamera(view) {
   if (asking) return;
   step = view; goodSince = 0;
-  $('skip').textContent = view === 'side' ? 'Yonboshsiz' : 'Suratsiz'; $('skip').style.visibility = view === 'side' || (cust.sex === 'bola' && cust.height) ? '' : 'hidden';
+  $('skip').textContent = view === 'side' ? 'Yonboshsiz' : 'Suratsiz'; $('skip').style.visibility = view === 'side' || (cust.sex === 'bola') ? '' : 'hidden';
   if (!navigator.mediaDevices?.getUserMedia) return noCamera();
   if (!stream) {
     asking = true;
     try {
       store.set('ulcham.asked', Date.now());
       const want = { audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } };
-      try { stream = await navigator.mediaDevices.getUserMedia(want); }
-      catch (e) { // bo'y o'lchangandan keyin kamera bir zum band bo'lib turishi mumkin
-        if (e.name !== 'NotReadableError' && e.name !== 'AbortError') throw e;
-        await new Promise(r => setTimeout(r, 900));
-        stream = await navigator.mediaDevices.getUserMedia(want);
-      }
+      stream = await navigator.mediaDevices.getUserMedia(want);
     } catch (e) { return noCamera(e); } finally { store.set('ulcham.asked', 0); asking = false; }
   }
   try {
@@ -309,22 +255,21 @@ for (const id of ['cam', 'pick']) $(id).addEventListener('change', async e => {
 });
 
 // ---------- Natija ----------
-const names = (rows, sex, i) => sex === 'bola' ? `${rows[i][0]} (${rows[i][1]})` : `${rows[i][0]} (${rows[i][1]})`;
+// O'zbekistondagi yozuv: harf va raqam birga, masalan "XXS - 44"
+const sizeName = (row, sex) => sex === 'bola' ? `${row[0]}\u00a0-\u2060\u00a0${row[1]}` : `${row[1]}\u00a0-\u2060\u00a0${row[0]}`;
 function render() {
   if (!cust) return;
   const o = options(), sex = cust.sex, child = sex === 'bola', rows = chart[sex], col = COL[sex];
   const v = measure(cust.front?.marks, cust.side?.marks, { ...o, sex, height: cust.height });
-  const waiting = !cust.refSet, tape = num('tape'), hasTape = !child && tape >= 60 && tape <= 170;
-  const chest = hasTape ? tape : v.chest, tooShort = !child && !waiting && v.height < ADULT_MIN_CM;
+  const tape = num('tape'), hasTape = !child && tape >= 60 && tape <= 170;
+  const chest = hasTape ? tape : v.chest;
   let i = -1, near = '', extra = '';
-  if (waiting && !hasTape) near = 'Suratda o\'ngdagi ikki qizil nuqtani devordagi belgining ikki uchiga suring.';
-  else if (tooShort) near = `Bo'yi ${fmt(v.height)} sm chiqdi. Bu bola bo'lsa, razmeri bo'yiga qarab tanlanadi.`;
-  else if (child) {
+  if (child) {
     i = rowFor(rows, col.height, v.height);
     if (!rows[i]) near = 'Bu bo\'y bolalar jadvalida yo\'q.';
     else {
-      near = (cust.switched ? 'Bo\'yi 150 sm dan past, shuning uchun bolalar jadvali olindi. ' : '') + `Bo'yiga qarab. Yosh taxminiy.${rows[i + 1] ? ` O'sishga: ${names(rows, sex, i + 1)}.` : ''}`;
-      extra = `RU razmeri ${rows[i][2]}. Jadvalda ko'krak ${rows[i][col.chest]} sm.`;
+      near = `Bo'yiga qarab. Yosh taxminiy.${rows[i + 1] ? ` O'sishga: ${sizeName(rows[i + 1], sex)}.` : ''}`;
+      extra = `Raqamli razmeri ${rows[i][2]}. Jadvalda ko'krak ${rows[i][col.chest]} sm.`;
       // Suratda ko'krak keyingi razmernikidan ham katta bo'lsa, kattaroq razmerni eslatamiz
       if (v.chest && rows[i + 1] && v.chest > rows[i + 1][col.chest] + 3) extra += ' Suratda ko\'kragi bundan katta chiqdi: kattaroq razmerni ham kiydirib ko\'ring.';
     }
@@ -333,35 +278,32 @@ function render() {
     if (i < 0) near = 'Ko\'krak jadvaldagi eng kichik razmerdan ham kichik chiqdi. Lenta bilan tekshiring.';
     else if (!rows[i]) near = `Ko'krak ${fmt(chest)} sm: jadvaldagi eng katta razmer ${rows.at(-1)[1]} dan ham katta. Lenta bilan tekshiring.`;
     else {
-      const nb = [i - 1, i + 1].filter(j => rows[j]).map(j => names(rows, sex, j)).join(' yoki ');
+      const nb = [i - 1, i + 1].filter(j => rows[j]).map(j => sizeName(rows[j], sex)).join(' yoki ');
       near = hasTape ? 'Ust kiyim, lenta bilan o\'lchangan ko\'krak bo\'yicha.' : `Ust kiyim uchun taxminiy razmer. ${nb} ham mos kelishi mumkin.`;
       if (sex === 'erkak') extra = `Ko'ylak yoqasi ${rows[i][5]}. `;
       if (v.waist) {
         const w = rowFor(rows, col.waist, v.waist), b = rows[sex === 'ayol' ? Math.max(w, rowFor(rows, col.hip, v.hip)) : w];
-        extra += b ? (sex === 'erkak' ? `Shim: jinsi ${b[4]}, RU ${b[0]}.` : `Shim va yubka: RU ${b[0]} (${b[1]}), EU ${b[2]}.`) : 'Bel jadvaldan tashqarida, shimni kiydirib ko\'ring.';
-        if (sex === 'ayol') extra = `Ust kiyim EU ${rows[i][2]}. ` + extra;
+        extra = (b ? (sex === 'erkak' ? `Shim ${sizeName(b, sex)}, jinsi ${b[4]}.` : `Shim va yubka ${sizeName(b, sex)}.`) : 'Bel jadvaldan tashqarida, shimni kiydirib ko\'ring.') + ' ' + extra;
       } else extra += 'Shim razmeri uchun yonbosh surat kerak.';
     }
   }
-  $('size').textContent = rows[i] ? rows[i][0] : '?'; $('letter').textContent = rows[i] ? rows[i][1] : '';
+  $('size').textContent = rows[i] ? sizeName(rows[i], sex) : '?'; $('size').classList.toggle('long', child);
   $('near').textContent = near; $('extra').textContent = extra; $('extra').hidden = !extra;
-  $('toChild').hidden = !tooShort;
-  const cells = [[`Bo'y (${cust.how})`, waiting ? null : v.height, '']];
-  if (!waiting) for (const [k, t] of [['chest', 'Ko\'krak'], ['waist', 'Bel'], ['hip', 'Son (bo\'ksa)']]) if (v[k] || (k === 'chest' && hasTape)) cells.push(k === 'chest' && hasTape ? [t + ' (lenta)', tape, ''] : [t, v[k], '≈']);
+  const cells = [['Bo\'y (yozilgan)', v.height, '']];
+  for (const [k, t] of [['chest', 'Ko\'krak'], ['waist', 'Bel'], ['hip', 'Son (bo\'ksa)']]) if (v[k] || (k === 'chest' && hasTape)) cells.push(k === 'chest' && hasTape ? [t + ' (lenta)', tape, ''] : [t, v[k], '≈']);
   $('nums').replaceChildren(...cells.map(([t, x, pre]) => {
-    const d = document.createElement('div'), dd = Object.assign(document.createElement('dd'), { className: 'num', textContent: x == null ? '?' : `${pre}${fmt(x)} sm` });
+    const d = document.createElement('div'), dd = Object.assign(document.createElement('dd'), { className: 'num', textContent: `${pre}${fmt(x)} sm` });
     d.append(Object.assign(document.createElement('dt'), { textContent: t }), dd); return d;
   }));
-  $('tapeBox').hidden = child || tooShort;
-  $('diff').textContent = hasTape && v.chest && !waiting ? `Ilova taxmini ${fmt(v.chest)} sm edi, farqi ${fmt(Math.abs(v.chest - tape))} sm.` : 'Lenta bilan o\'lchangan son aniqroq razmer beradi.';
+  $('tapeBox').hidden = child;
+  $('diff').textContent = hasTape && v.chest ? `Ilova taxmini ${fmt(v.chest)} sm edi, farqi ${fmt(Math.abs(v.chest - tape))} sm.` : 'Lenta bilan o\'lchangan son aniqroq razmer beradi.';
   const notes = [];
   if (cust.front && !cust.side && !child) notes.push('Yonbosh surat yo\'q, shuning uchun razmer ancha taxminiy.');
   for (const [k, t] of [['front', 'Old surat'], ['side', 'Yonbosh surat']]) if (cust[k]?.problem || cust[k]?.missing) notes.push(`${t}: ${(cust[k].problem || 'tana cheti aniq topilmadi, chiziqlarni qo\'lda to\'g\'rilang').toLowerCase()}.`);
   $('problem').textContent = notes.join(' '); $('problem').hidden = !notes.length;
   $('photoBox').hidden = !cust.front; $('tabs').hidden = !cust.side;
-  drawPhoto(waiting ? null : v); drawChart(rows, rows[i] ? i : -1);
+  drawPhoto(v); drawChart(rows, rows[i] ? i : -1);
 }
-$('toChild').addEventListener('click', () => { cust.sex = 'bola'; document.querySelector('input[value=bola]').checked = true; saveSetup(); render(); });
 
 // ---------- Belgilarni chizish ----------
 function tapeLine(g, x1, y1, x2, y2, u) {
@@ -382,13 +324,11 @@ function label(g, text, x, y, u, W) {
 const photo = $('photo'), PART = { chest: 'ko\'krak', waist: 'bel', hip: 'son', shoulder: 'yelka' };
 const viewNow = () => cust?.side ? radio('shotView') : 'front', shotNow = () => cust?.[viewNow()];
 const heightX = (m, W) => Math.max(W * .05, m.cx - (m.heel - m.top) * .33);
-const usesRef = () => options().mode === 'wall' && viewNow() === 'front';
 let drag = null;
 function parts() { return !cust.side ? ['shoulder'] : viewNow() === 'side' ? ['chest', 'waist', 'hip'] : ['waist', 'hip']; }
 function handles() {
   const { marks: m, canvas } = shotNow(), hx = heightX(m, canvas.width), a = [['top', hx, m.top], ['heel', hx, m.heel]];
   for (const p of parts()) a.push([p + '.l', m.lines[p].l, m.lines[p].y], [p + '.r', m.lines[p].r, m.lines[p].y]);
-  if (usesRef()) a.push(['refA', m.refX, m.refA], ['refB', m.refX, m.refB]);
   return a;
 }
 function drawPhoto(v) {
@@ -400,8 +340,7 @@ function drawPhoto(v) {
   g.beginPath(); for (const y of [m.top, m.heel]) { g.moveTo(hx, y); g.lineTo(m.cx, y); } g.stroke(); g.setLineDash([]);
   tapeLine(g, hx, m.top, hx, m.heel, u);
   for (const p of parts()) { const q = m.lines[p]; tapeLine(g, q.l, q.y, q.r, q.y, u); label(g, PART[p], q.r + u * 9, q.y, u, W); }
-  if (v) label(g, `${fmt(v.height)} sm`, hx - u * 16, (m.top + m.heel) / 2, u, W);
-  if (usesRef()) { g.strokeStyle = '#c4261d'; g.lineWidth = u * 2; g.beginPath(); g.moveTo(m.refX, m.refA); g.lineTo(m.refX, m.refB); g.stroke(); label(g, 'belgi', m.refX - u * 16, (m.refA + m.refB) / 2, u, W); }
+  label(g, `${fmt(v.height)} sm`, hx - u * 16, (m.top + m.heel) / 2, u, W);
   for (const [, x, y] of handles()) { g.beginPath(); g.arc(x, y, u * 5.5, 0, 7); g.fillStyle = '#c4261d'; g.fill(); g.lineWidth = u * 1.6; g.strokeStyle = '#fff'; g.stroke(); }
   if (drag) { // lupa: barmoq ostidagi joyni kattalashtirib ko'rsatadi
     const [id, x, y] = handles().find(h => h[0] === drag.id), R = u * 55, vertical = id.includes('.');
@@ -426,8 +365,7 @@ photo.addEventListener('pointermove', e => {
   const [name, side] = drag.id.split('.');
   if (side) { const q = m.lines[name]; q[side] = side === 'l' ? Math.min(x, q.r - gap) : Math.max(x, q.l + gap); }
   else if (name === 'top') m.top = Math.min(y, m.heel - gap);
-  else if (name === 'heel') m.heel = Math.max(y, m.top + gap);
-  else { m[name] = y; m.refX = x; cust.moved.add(name); if (cust.moved.size === 2 && Math.abs(m.refB - m.refA) > gap) cust.refSet = true; }
+  else m.heel = Math.max(y, m.top + gap);
   render();
 });
 for (const t of ['pointerup', 'pointercancel']) photo.addEventListener(t, () => { if (drag) { drag = null; render(); } });
