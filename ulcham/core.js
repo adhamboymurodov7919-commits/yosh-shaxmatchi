@@ -49,6 +49,25 @@ export function girths(sex, height, d) {
 }
 export const chestFromShoulder = (sex, height, shoulder) => { const m = SHOULDER[sex]; return m[0] + m[1] * height + m[2] * shoulder; };
 
+// ---------- AR geometriyasi (metr, y yuqoriga) ----------
+// Kadr markazidan chiqqan nur: view.transform.matrix va projectionMatrix'dan
+export function centerRay(m, p) {
+  const x = p[8] / p[0], y = p[9] / p[5], d = [0, 1, 2].map(i => m[i] * x + m[4 + i] * y - m[8 + i]), l = Math.hypot(...d);
+  return { o: [m[12], m[13], m[14]], d: d.map(v => v / l) };
+}
+// Mijoz turgan joydan o'tgan, kameraga qaragan tik tekislik
+export function facingPlane(foot, eye) {
+  const x = foot[0] - eye[0], z = foot[2] - eye[2], l = Math.hypot(x, z);
+  return { foot, n: [x / l, 0, z / l], u: [-z / l, 0, x / l] };
+}
+// Nur tekislikni qayerda kesadi: {x: yon tomonga, y: poldan balandlik}
+export function onPlane({ foot, n, u }, ray) {
+  const k = ray.d[0] * n[0] + ray.d[2] * n[2];
+  if (k < 0.05) return null;
+  const t = ((foot[0] - ray.o[0]) * n[0] + (foot[2] - ray.o[2]) * n[2]) / k, q = ray.o.map((v, i) => v + ray.d[i] * t);
+  return { x: (q[0] - foot[0]) * u[0] + (q[2] - foot[2]) * u[2], y: q[1] - foot[1] };
+}
+
 // ---------- Suratdan belgilar ----------
 // O'lchov joylarining poldan balandligi, bo'yga nisbatan (ANSUR II o'rtachasi)
 const LEVEL = { chest: 0.733, waist: 0.601, hip: 0.508 };

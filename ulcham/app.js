@@ -1,4 +1,5 @@
-import { ADULT_MIN_CM, COL, COLUMNS, DEFAULT_CHART, alignHint, findBody, measure, rowFor } from './core.js';
+import { ADULT_MIN_CM, COL, COLUMNS, DEFAULT_CHART, SHOE_CM, alignHint, findBody, measure, rowFor } from './core.js';
+import { arSupported, startAR } from './ar.js';
 import { figure } from './figure.js';
 
 const $ = id => document.getElementById(id);
@@ -20,13 +21,28 @@ let chart = { ...structuredClone(DEFAULT_CHART), ...store.get('ulcham.chart2', {
   const e = document.querySelector(`input[name=sex][value="${s.sex}"]`); if (e) e.checked = true;
   if ('shoes' in s) $('shoes').checked = s.shoes;
 }
-const layout = () => { $('byHeight').hidden = radio('sex') !== 'bola'; };
-$('setup').addEventListener('input', () => { layout(); store.set('ulcham.setup2', { sex: radio('sex'), shoes: $('shoes').checked }); });
+let arState = null; // null: tekshirilmoqda, true/false
+function layout() {
+  const typed = radio('mode') === 'known';
+  $('ar').hidden = typed; $('known').hidden = !typed;
+  $('open').hidden = !typed && arState === false;
+  $('open').textContent = typed ? 'Kamerani ochish' : 'O\'lchashni boshlash';
+  $('byFile').hidden = !typed;
+  $('byHeight').hidden = !(typed && radio('sex') === 'bola');
+  $('arLink').hidden = !(framed && arState === false);
+  $('arNote').textContent = arState !== false ? 'Telefon avval bo\'yini o\'lchaydi: siz oyoq oldidagi polni va bosh tepasini belgilaysiz. Keyin qolip bilan ikki surat olinadi.'
+    : framed ? 'Bu sahifa ichida telefonning o\'lchash imkoniyati yopiq. Alohida sahifada oching.'
+    : 'Bu telefon yoki brauzerda o\'lchash ishlamaydi. Android telefonda Chrome va "Google Play Services for AR" kerak. Hozircha bo\'yini o\'zingiz yozing.';
+}
+function saveSetup() { layout(); store.set('ulcham.setup2', { sex: radio('sex'), shoes: $('shoes').checked }); }
+$('setup').addEventListener('input', saveSetup);
 layout();
-const options = () => ({ sex: radio('sex'), shoes: $('shoes').checked, height: num('height') });
+// Telefon o'lchay olmasa, bo'yni yozish usuliga o'tamiz
+arSupported().then(ok => { arState = ok; if (!ok) document.querySelector('input[value=known]').checked = true; layout(); });
+const options = () => ({ sex: radio('sex'), typed: radio('mode') === 'known', shoes: $('shoes').checked, height: num('height') });
 
 function show(id) {
-  for (const s of ['setup', 'live', 'files', 'result']) $(s).hidden = s !== id;
+  for (const s of ['setup', 'live', 'arView', 'files', 'result']) $(s).hidden = s !== id;
   $(id).querySelector('.slot')?.append($('errBox'));
   scrollTo(0, 0);
 }
@@ -37,7 +53,7 @@ function fail(text, steps = [], withLink = false) {
   $('copy').hidden = !withLink; $('link').hidden = true; $('copy').textContent = 'Havolani nusxalash';
   if (text) $('errBox').scrollIntoView({ block: 'center' });
 }
-const pageLink = framed ? 'https://adhamboymurodov7919-commits.github.io/yosh-shaxmatchi/ulcham/' : location.href;
+const pageLink = framed ? $('arLink').href : location.href;
 $('copy').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(pageLink); $('copy').textContent = 'Nusxalandi'; }
   catch { $('link').value = pageLink; $('link').hidden = false; $('link').focus(); $('link').select(); }
@@ -45,6 +61,7 @@ $('copy').addEventListener('click', async () => {
 const PICK = 'Yoki telefonning oddiy kamerasida suratga oling, keyin shu yerda "Rasm tanlash"ni bosing. Natija bir xil.';
 function validate() {
   const o = options(), child = o.sex === 'bola';
+  if (!o.typed) return '';
   if (!o.height) return 'Avval mijozning bo\'yini yozing.';
   if (child && !(o.height >= 50 && o.height <= 175)) return 'Bolaning bo\'yini 50 dan 175 sm gacha yozing.';
   if (!child && o.height < ADULT_MIN_CM) return 'Bo\'yi 150 sm dan past. Yuqorida "Bola"ni tanlang.';
@@ -114,14 +131,32 @@ function begin() {
   if (bad) { fail(bad); return null; }
   fail('');
   const o = options();
-  cust = { sex: o.sex, height: o.height, front: null, side: null };
+  cust = { sex: o.sex, height: o.typed ? o.height : null, how: o.typed ? 'yozilgan' : 'o\'lchangan', front: null, side: null };
   $('tape').value = '';
-  return true;
+  return o;
 }
-$('open').addEventListener('click', () => { if (begin()) openCamera('front'); });
+$('open').addEventListener('click', async () => {
+  const o = begin();
+  if (o && (o.typed || await measureHeight(o))) openCamera('front');
+});
 $('byFile').addEventListener('click', () => { if (begin()) askFile('front'); });
 $('byHeight').addEventListener('click', () => { if (begin()) finish(); });
 
+// Telefonning o'lchash imkoniyati (ARCore, WebXR orqali)
+async function measureHeight(o) {
+  try {
+    show('arView');
+    const h = await startAR({ root: $('arView'), hint: $('arHint'), num: $('arNum'), cross: $('cross'), mark: $('arMark'), back: $('arBack'), close: $('arClose') });
+    if (!h) { show('setup'); return false; }
+    cust.height = h - (o.shoes ? SHOE_CM : 0);
+    if (cust.sex !== 'bola' && cust.height < ADULT_MIN_CM) { cust.sex = 'bola'; document.querySelector('input[value=bola]').checked = true; cust.switched = true; saveSetup(); }
+    return true;
+  } catch (e) {
+    console.error(e); show('setup');
+    fail('O\'lchash rejimi ochilmadi.', ['Play Market\'dan "Google Play Services for AR"ni o\'rnating yoki yangilang.', 'Chrome so\'rasa, kamera va AR uchun ruxsat bering.', 'Bo\'lmasa, "O\'zim yozaman"ni tanlab, bo\'yini lenta bilan o\'lchab yozing.']);
+    return false;
+  }
+}
 // Surat qabul qilindi: keyingi bosqichga o'tamiz
 function accept(view, shot, live) {
   cust[view] = shot;
@@ -147,7 +182,12 @@ async function openCamera(view) {
     try {
       store.set('ulcham.asked', Date.now());
       const want = { audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } };
-      stream = await navigator.mediaDevices.getUserMedia(want);
+      try { stream = await navigator.mediaDevices.getUserMedia(want); }
+      catch (e) { // bo'y o'lchangandan keyin kamera bir zum band bo'lib turishi mumkin
+        if (e.name !== 'NotReadableError' && e.name !== 'AbortError') throw e;
+        await new Promise(r => setTimeout(r, 900));
+        stream = await navigator.mediaDevices.getUserMedia(want);
+      }
     } catch (e) { return noCamera(e); } finally { store.set('ulcham.asked', 0); asking = false; }
   }
   try {
@@ -268,7 +308,7 @@ function render() {
     i = rowFor(rows, col.height, v.height);
     if (!rows[i]) near = 'Bu bo\'y bolalar jadvalida yo\'q.';
     else {
-      near = `Bo'yiga qarab. Yosh taxminiy.${rows[i + 1] ? ` O'sishga: ${sizeName(rows[i + 1], sex)}.` : ''}`;
+      near = (cust.switched ? 'Bo\'yi 150 sm dan past, shuning uchun bolalar jadvali olindi. ' : '') + `Bo'yiga qarab. Yosh taxminiy.${rows[i + 1] ? ` O'sishga: ${sizeName(rows[i + 1], sex)}.` : ''}`;
       extra = `Raqamli razmeri ${rows[i][2]}. Jadvalda ko'krak ${rows[i][col.chest]} sm.`;
       // Suratda ko'krak keyingi razmernikidan ham katta bo'lsa, kattaroq razmerni eslatamiz
       if (v.chest && rows[i + 1] && v.chest > rows[i + 1][col.chest] + 3) extra += ' Suratda ko\'kragi bundan katta chiqdi: kattaroq razmerni ham kiydirib ko\'ring.';
@@ -289,7 +329,7 @@ function render() {
   }
   $('size').textContent = rows[i] ? sizeName(rows[i], sex) : '?'; $('size').classList.toggle('long', child);
   $('near').textContent = near; $('extra').textContent = extra; $('extra').hidden = !extra;
-  const cells = [['Bo\'y (yozilgan)', v.height, '']];
+  const cells = [[`Bo'y (${cust.how})`, v.height, '']];
   for (const [k, t] of [['chest', 'Ko\'krak'], ['waist', 'Bel'], ['hip', 'Son (bo\'ksa)']]) if (v[k] || (k === 'chest' && hasTape)) cells.push(k === 'chest' && hasTape ? [t + ' (lenta)', tape, ''] : [t, v[k], '≈']);
   $('nums').replaceChildren(...cells.map(([t, x, pre]) => {
     const d = document.createElement('div'), dd = Object.assign(document.createElement('dd'), { className: 'num', textContent: `${pre}${fmt(x)} sm` });
