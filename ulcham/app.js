@@ -10,6 +10,7 @@ const store = {
 };
 const num = id => parseFloat(String($(id).value).replace(',', '.'));
 const radio = n => document.querySelector(`input[name=${n}]:checked`).value;
+const inApp = !!window.UlchamNative; // Android ilova
 const framed = self !== top; // claude.ai yoki boshqa ilova ichida
 const fmt = (x, d = 0) => x.toFixed(d).replace('.', ',');
 
@@ -32,6 +33,7 @@ function layout() {
   $('arLink').hidden = !(framed && arState === false);
   $('arNote').textContent = arState !== false ? 'Telefon avval bo\'yini o\'lchaydi: siz oyoq oldidagi polni va bosh tepasini belgilaysiz. Keyin qolip bilan ikki surat olinadi.'
     : framed ? 'Bu sahifa ichida telefonning o\'lchash imkoniyati yopiq. Alohida sahifada oching.'
+    : inApp ? 'Bu telefonda o\'lchash xizmati ishlamaydi. Bo\'yini o\'zingiz yozing.'
     : 'Bu telefon yoki brauzerda o\'lchash ishlamaydi. Android telefonda Chrome va "Google Play Services for AR" kerak. Hozircha bo\'yini o\'zingiz yozing.';
 }
 function saveSetup() { layout(); store.set('ulcham.setup2', { sex: radio('sex'), shoes: $('shoes').checked }); }
@@ -74,10 +76,11 @@ function busy(text, part) {
 }
 
 // ---------- Model (shu qurilmada ishlaydi) ----------
+const LOADING = inApp ? 'Ilova tayyorlanmoqda' : 'Ilova tayyorlanmoqda. Birinchi marta 21 MB yuklanadi.';
 let loading;
 function loadModel() {
   return loading ??= (async () => {
-    busy('Ilova tayyorlanmoqda. Birinchi marta 21 MB yuklanadi.', 0);
+    busy(LOADING, 0);
     const [{ PoseLandmarker }, model] = await Promise.all([import('./mp/vision_bundle.js'), fetchBytes('mp/pose_landmarker_full.task', 9398198)]);
     busy('Deyarli tayyor');
     const url = f => new URL(f, document.baseURI).href;
@@ -104,7 +107,7 @@ async function fetchBytes(url, total) {
     const { done, value } = await reader.read();
     if (done) break;
     out.set(value, n); n += value.length;
-    busy('Ilova tayyorlanmoqda. Birinchi marta 21 MB yuklanadi.', n / total);
+    busy(LOADING, n / total);
   }
   return out;
 }
@@ -153,7 +156,7 @@ async function measureHeight(o) {
     return true;
   } catch (e) {
     console.error(e); show('setup');
-    fail('O\'lchash rejimi ochilmadi.', ['Play Market\'dan "Google Play Services for AR"ni o\'rnating yoki yangilang.', 'Chrome so\'rasa, kamera va AR uchun ruxsat bering.', 'Bo\'lmasa, "O\'zim yozaman"ni tanlab, bo\'yini lenta bilan o\'lchab yozing.']);
+    fail('O\'lchash rejimi ochilmadi.', ['Play Market\'dan "Google Play Services for AR"ni o\'rnating yoki yangilang.', inApp ? 'Kameraga ruxsat bering: Sozlamalar, Ilovalar, Ulcham, Ruxsatlar.' : 'Chrome so\'rasa, kamera va AR uchun ruxsat bering.', 'Bo\'lmasa, "O\'zim yozaman"ni tanlab, bo\'yini lenta bilan o\'lchab yozing.']);
     return false;
   }
 }
@@ -196,7 +199,7 @@ async function openCamera(view) {
     if (video.srcObject !== stream) video.srcObject = stream;
     show('live'); hint(START[view]); await video.play();
     clearTimeout(timer); timer = setTimeout(() => tick(model), view === 'side' ? 1200 : 0);
-  } catch (e) { closeCamera(); console.error(e); show('setup'); fail('Ilova yuklanmadi. Internetni tekshirib, qayta bosing.'); }
+  } catch (e) { closeCamera(); console.error(e); show('setup'); fail(inApp ? 'Ilova ochilmadi. Qayta bosing.' : 'Ilova yuklanmadi. Internetni tekshirib, qayta bosing.'); }
 }
 const START = { front: '1/2. Mijozni qolipga to\'g\'rilang, old tomoni', side: '2/2. Endi yonboshi bilan tursin, qo\'llari oldinga' };
 const policyBlocks = () => document.featurePolicy?.allowsFeature?.('camera') === false;
@@ -207,10 +210,10 @@ function noCamera(e) {
     return fail('Bu yerda jonli kamera yopiq. Sahifa boshqa ilova ichida ochilgan bo\'lishi mumkin.', ['Havolani nusxalang.', 'Chrome yoki Safari\'ni oching va havolani manzil qatoriga qo\'ying.', PICK], true);
   if (e?.name === 'NotFoundError' || e?.name === 'OverconstrainedError') return fail('Bu qurilmada kamera topilmadi.', [PICK]);
   if (e?.name === 'NotReadableError' || e?.name === 'AbortError') return fail('Kamera band. Uni boshqa ilova ishlatayotgan bo\'lishi mumkin.', ['Kamera ishlatayotgan ilovani yoping.', 'Boshiga qaytib, qayta urining.', PICK]);
-  fail('Kameraga ruxsat berilmadi.', [
+  fail('Kameraga ruxsat berilmadi.', inApp ? ['Sozlamalar, Ilovalar, Ulcham, Ruxsatlar bo\'limida Kamerani yoqing.', 'Keyin boshiga qaytib, qayta urining.'] : [
     'Ruxsat so\'ralsa, "Ruxsat berish"ni (Allow) bosing.',
     'So\'ralmasa: Android\'da Sozlamalar, Ilovalar, Chrome, Ruxsatlar, Kamera. iPhone\'da Sozlamalar, Safari, Kamera.',
-    'Sahifa Claude ilovasi ichida ochilgan bo\'lsa, havolani nusxalab Chrome yoki Safari\'da oching.', PICK], true);
+    'Sahifa Claude ilovasi ichida ochilgan bo\'lsa, havolani nusxalab Chrome yoki Safari\'da oching.', PICK], !inApp);
 }
 function closeCamera() { clearTimeout(timer); stream?.getTracks().forEach(t => t.stop()); stream = null; video.srcObject = null; }
 function hint(t) { if ($('hint').textContent !== t) $('hint').textContent = t; }
@@ -291,7 +294,7 @@ for (const id of ['cam', 'pick']) $(id).addEventListener('change', async e => {
     const r = analyze(model, c, step);
     if (!r) return fail('Suratda odam topilmadi. Boshdan oyoqgacha to\'liq ko\'rinadigan surat kerak.');
     accept(step, { canvas: c, ...r }, false);
-  } catch (x) { console.error(x); fail('O\'lchab bo\'lmadi. Internetni tekshirib, qayta urinib ko\'ring.'); } finally { busy(''); }
+  } catch (x) { console.error(x); fail(inApp ? 'O\'lchab bo\'lmadi. Qayta urinib ko\'ring.' : 'O\'lchab bo\'lmadi. Internetni tekshirib, qayta urinib ko\'ring.'); } finally { busy(''); }
 });
 
 // ---------- Natija ----------
@@ -443,3 +446,14 @@ $('reset').addEventListener('click', () => { chart = structuredClone(DEFAULT_CHA
 
 // Kameraga ruxsat berilganda sahifa qayta yuklanishi mumkin: davom etishni eslatamiz
 if (Date.now() - store.get('ulcham.asked', 0) < 60000) { store.set('ulcham.asked', 0); if (!policyBlocks()) fail('Ruxsat bergan bo\'lsangiz, tugmani yana bir marta bosing.'); }
+
+// Android ilovada: sahifa ichidan surat olish o'rniga jonli kamera bor. Orqaga tugmasi boshiga qaytaradi.
+if (inApp) {
+  $('cam').closest('label').hidden = true;
+  window.ulchamBack = () => {
+    if (!$('setup').hidden) return false;
+    const id = { arView: 'arClose', live: 'close', files: 'fileBack', result: 'again' }[['arView', 'live', 'files', 'result'].find(s => !$(s).hidden)];
+    $(id).click();
+    return true;
+  };
+}

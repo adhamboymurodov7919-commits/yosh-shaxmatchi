@@ -1,21 +1,90 @@
-// Telefonning o'zi o'lchaydigan rejim: WebXR (Android Chrome, ARCore).
+// Telefonning o'zi o'lchaydigan rejim. Kadr ma'lumoti ikki yo'ldan keladi:
+// brauzerda WebXR'dan, Android ilovada ARCore'dan (window.UlchamNative). O'lchash qoidasi bitta: tracker().
 // Pol nuqtasi hit-test bilan topiladi. Bosh tepasi hit-test'siz, nishon nuri bilan
 // mijoz turgan tik tekislikning kesishuvidan hisoblanadi, shuning uchun chuqurlik sensori kerak emas.
 import { centerRay, facingPlane, onPlane } from './core.js';
 
+const native = window.UlchamNative;
 export async function arSupported() {
+  if (native) return native.arSupported();
   try { return !!(await navigator.xr?.isSessionSupported('immersive-ar')); } catch { return false; }
 }
 
 const median = a => [...a].sort((x, y) => x - y)[a.length >> 1];
 const cm = m => Math.round(m * 100);
 
+// Ikki belgi: pol va bosh tepasi. finish(sm) bo'y topilganda chaqiriladi.
+// frame({m, p, floors}): m kamera matritsasi (null: joyini yo'qotdi), p proyeksiya, floors nishondagi yotiq yuzalar.
+// Chiziladigan narsani qaytaradi: {ring: [x,y,z]|null, tape: metr, plane}
+function tracker(ui, signal, finish) {
+  let step = 0, foot = null, plane = null, now = null, recent = [];
+  const on = (el, fn) => el.addEventListener('click', fn, { signal });
+  on(ui.back, () => { recent = []; now = null; if (step > 0) step--; if (step === 0) foot = plane = null; });
+  on(ui.mark, () => {
+    if (!now) return;
+    if (step === 0) { foot = now.floor; plane = facingPlane(foot, now.eye); step = 1; }
+    else return finish(median(recent.map(q => q.y)) * 100);
+    recent = []; now = null;
+  });
+  return ({ m, p, floors }) => {
+    let hint, number = '', ready = false, ring = null, tape = 0;
+    if (!m) { hint = 'Telefon joyini yo\'qotdi. Sekin qimirlatib, atrofni ko\'rsating.'; recent = []; now = null; }
+    else {
+      const ray = centerRay(m, p);
+      if (step === 0) {
+        now = null;
+        for (const floor of floors) {
+          const drop = m[13] - floor[1], dist = Math.hypot(floor[0] - m[12], floor[2] - m[14]);
+          if (drop > 0.6 && dist > 0.8 && dist < 6) { now = { floor, eye: ray.o }; break; }
+        }
+        ready = !!now;
+        hint = now ? 'Halqani mijozning ikki oyog\'i orasiga, polga qo\'ying va "Belgilash"ni bosing' : 'Telefonni mijoz oldidagi polga qarating va sekin qimirlating';
+        if (now) ring = now.floor;
+      } else {
+        // Kamera biroz siljisa ham, tekislik mijoz ustida qoladi
+        const q = onPlane(plane, ray);
+        if (q) { recent.push(q); if (recent.length > 12) recent.shift(); }
+        now = q;
+        const mid = q && recent.length ? { x: median(recent.map(r => r.x)), y: median(recent.map(r => r.y)) } : null;
+        const still = !!mid && recent.length >= 8 && Math.max(...recent.map(r => Math.hypot(r.x - mid.x, r.y - mid.y))) < 0.03;
+        ring = foot;
+        hint = 'Nishonni boshining eng tepasiga qo\'ying va "Belgilash"ni bosing';
+        if (mid && mid.y > 0.05) { number = cm(mid.y) + ' sm'; tape = mid.y; }
+        ready = still && mid.y > 0.4 && mid.y < 2.3;
+      }
+    }
+    if (ui.hint.textContent !== hint) ui.hint.textContent = hint;
+    ui.num.textContent = number; ui.cross.hidden = step === 0; ui.mark.disabled = !ready; ui.back.disabled = step === 0;
+    return { ring, tape, plane };
+  };
+}
+
 // Bo'yni (sm) qaytaradi, yopilsa null
-export async function startAR(ui) {
+export const startAR = ui => native ? startNative(ui) : startWebXR(ui);
+
+// Android ilova: kamera tasviri va chizmani ilova ko'rsatadi, sahifa uning ustida shaffof turadi
+function startNative(ui) {
+  const off = new AbortController();
+  let result = null;
+  return new Promise((resolve, reject) => {
+    const frame = tracker(ui, off.signal, h => { result = h; native.stopAR(); });
+    ui.close.addEventListener('click', () => native.stopAR(), { signal: off.signal });
+    ui.mark.disabled = ui.back.disabled = true; ui.hint.textContent = 'Kamera ochilmoqda'; ui.num.textContent = ''; ui.cross.hidden = true;
+    window.ulchamAR = {
+      frame(f) { const { ring, tape, plane } = frame(f); native.draw(JSON.stringify({ ring, tape, u: plane?.u })); },
+      ended: () => resolve(result),
+      failed: e => reject(new Error(e)),
+    };
+    document.documentElement.classList.add('see-through');
+    native.startAR();
+  }).finally(() => { off.abort(); delete window.ulchamAR; document.documentElement.classList.remove('see-through'); });
+}
+
+async function startWebXR(ui) {
   const session = await navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['hit-test'], optionalFeatures: ['dom-overlay'], domOverlay: { root: ui.root } });
   let result = null;
   const ended = new Promise(r => session.addEventListener('end', r, { once: true }));
-  const off = new AbortController(), on = (el, fn) => el.addEventListener('click', fn, { signal: off.signal });
+  const off = new AbortController();
   try {
     if ('domOverlayState' in session && !session.domOverlayState) throw new Error('dom-overlay yo\'q');
     const canvas = document.createElement('canvas'), gl = canvas.getContext('webgl', { xrCompatible: true, alpha: true });
@@ -23,53 +92,19 @@ export async function startAR(ui) {
     await session.updateRenderState({ baseLayer: new XRWebGLLayer(session, gl) });
     const [space, viewer] = await Promise.all([session.requestReferenceSpace('local'), session.requestReferenceSpace('viewer')]);
     const hits = await session.requestHitTestSource({ space: viewer });
-    const paint = painter(gl);
-
-    let step = 0, foot = null, plane = null, now = null, recent = [];
-    const back = () => { recent = []; now = null; if (step > 0) step--; if (step === 0) foot = plane = null; };
-    on(ui.close, () => session.end()); on(ui.back, back);
-    on(ui.mark, () => {
-      if (!now) return;
-      if (step === 0) { foot = now.floor; plane = facingPlane(foot, now.eye); step = 1; }
-      else { result = median(recent.map(q => q.y)) * 100; return void session.end(); }
-      recent = []; now = null;
-    });
+    const paint = painter(gl), track = tracker(ui, off.signal, h => { result = h; session.end(); });
+    ui.close.addEventListener('click', () => session.end(), { signal: off.signal });
 
     session.requestAnimationFrame(function frame(_, f) {
       session.requestAnimationFrame(frame);
       const layer = session.renderState.baseLayer, pose = f.getViewerPose(space);
       gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      let hint, number = '', ready = false;
-      if (!pose || pose.emulatedPosition) { hint = 'Telefon joyini yo\'qotdi. Sekin qimirlatib, atrofni ko\'rsating.'; recent = []; now = null; }
-      else {
-        const view = pose.views[0], m = view.transform.matrix, ray = centerRay(m, view.projectionMatrix), shapes = [];
-        if (step === 0) {
-          now = null;
-          for (const h of f.getHitTestResults(hits)) {
-            const p = h.getPose(space)?.transform.matrix;
-            if (!p || p[5] < 0.9) continue; // faqat yotiq yuza
-            const floor = [p[12], p[13], p[14]], drop = m[13] - floor[1], dist = Math.hypot(floor[0] - m[12], floor[2] - m[14]);
-            if (drop > 0.6 && dist > 0.8 && dist < 6) { now = { floor, eye: ray.o }; break; }
-          }
-          ready = !!now;
-          hint = now ? 'Halqani mijozning ikki oyog\'i orasiga, polga qo\'ying va "Belgilash"ni bosing' : 'Telefonni mijoz oldidagi polga qarating va sekin qimirlating';
-          if (now) shapes.push(['ring', now.floor]);
-        } else {
-          // Kamera biroz siljisa ham, tekislik mijoz ustida qoladi
-          const q = onPlane(plane, ray);
-          if (q) { recent.push(q); if (recent.length > 12) recent.shift(); }
-          now = q;
-          const mid = q && recent.length ? { x: median(recent.map(r => r.x)), y: median(recent.map(r => r.y)) } : null;
-          const still = !!mid && recent.length >= 8 && Math.max(...recent.map(r => Math.hypot(r.x - mid.x, r.y - mid.y))) < 0.03;
-          shapes.push(['ring', foot]);
-          hint = 'Nishonni boshining eng tepasiga qo\'ying va "Belgilash"ni bosing';
-          if (mid && mid.y > 0.05) { number = cm(mid.y) + ' sm'; shapes.push(['line', mid.y]); }
-          ready = still && mid.y > 0.4 && mid.y < 2.3;
-        }
-        for (const v of pose.views) { const r = layer.getViewport(v); gl.viewport(r.x, r.y, r.width, r.height); paint(shapes, plane, v.projectionMatrix, v.transform.inverse.matrix); }
-      }
-      if (ui.hint.textContent !== hint) ui.hint.textContent = hint;
-      ui.num.textContent = number; ui.cross.hidden = step === 0; ui.mark.disabled = !ready; ui.back.disabled = step === 0;
+      if (!pose || pose.emulatedPosition) return void track({ m: null });
+      const view = pose.views[0];
+      const floors = f.getHitTestResults(hits).map(h => h.getPose(space)?.transform.matrix).filter(p => p && p[5] >= 0.9).map(p => [p[12], p[13], p[14]]); // faqat yotiq yuza
+      const { ring, tape, plane } = track({ m: view.transform.matrix, p: view.projectionMatrix, floors });
+      const shapes = [...(ring ? [['ring', ring]] : []), ...(tape ? [['line', tape]] : [])];
+      for (const v of pose.views) { const r = layer.getViewport(v); gl.viewport(r.x, r.y, r.width, r.height); paint(shapes, plane, v.projectionMatrix, v.transform.inverse.matrix); }
     });
     await ended;
     return result;

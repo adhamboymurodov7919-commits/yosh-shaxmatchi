@@ -45,6 +45,7 @@ ol{margin:0;padding-left:1.3em;display:grid;gap:4px}
 #band>div{max-width:560px;margin:auto;padding:14px 16px 12px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 18px;align-items:center}
 #arView{position:fixed;inset:0;z-index:5;pointer-events:none}#arView button{pointer-events:auto;color:#fff;background:#0b0a07;border-color:#fff}#arView #arMark{background:var(--tape);color:var(--on);border-color:var(--tape)}#arView button:disabled{opacity:.45}
 #arHint{position:absolute;left:12px;right:12px;top:12px;background:var(--tape);color:var(--on);font-weight:600;padding:10px 14px;border-radius:8px;text-align:center}
+.see-through,.see-through body{background:#0000}
 #arNum{position:absolute;top:76px;left:0;right:0;text-align:center;font-size:56px;color:#fff;text-shadow:0 0 8px #000,0 0 2px #000}
 #cross{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px;border:3px solid #f9cf1c;border-radius:50%;background:radial-gradient(#c4261d 0 3px,#0000 4px),linear-gradient(#f9cf1c,#f9cf1c) 50%/160% 2px no-repeat}
 #size{font-size:76px;line-height:.9;white-space:nowrap}#size.long{font-size:46px}
@@ -57,7 +58,11 @@ td input{text-align:center;width:100%;min-height:44px;border:1px solid var(--lin
 tr.on td input{background:var(--tape);color:var(--on);border-color:var(--tape)}
 progress{width:100%;height:12px;accent-color:var(--on)}
 #busy{position:fixed;inset:0;z-index:9;background:var(--tape);color:var(--on);display:grid;place-content:center;gap:14px;padding:24px;text-align:center}
+#amin{position:absolute;top:10px;right:10px;z-index:8;pointer-events:none;background:var(--on);color:var(--tape);border-radius:5px;padding:2px 8px 7px;font:700 17px/1.1 "Barlow Condensed","Arial Narrow",sans-serif;letter-spacing:.04em}
+#amin::after{content:"";position:absolute;left:8px;right:8px;bottom:3px;height:3px;background:repeating-linear-gradient(90deg,var(--tape) 0 1px,#0000 1px 4px)}
+body:has(#live:not([hidden]),#arView:not([hidden])) #amin{position:fixed;top:90px}#files main{padding-top:48px!important}
 </style></head><body>
+<div id="amin">Amin</div>
 
 <section id="setup">
  <div class="hero"><div>
