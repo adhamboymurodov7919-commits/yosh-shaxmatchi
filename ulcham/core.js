@@ -28,15 +28,21 @@ export function rowFor(rows, col, value) {
 
 // ---------- Tana aylanalari ----------
 // ANSUR II (4082 erkak, 1986 ayol) bo'yicha chiziqli formulalar.
-// Bel va son: a + b*en + c*qalinlik + d*bo'y.
+// Bel, bo'ksa va bitta son (thigh, bo'ksa eni va qalinligidan): a + b*en + c*qalinlik + d*bo'y.
 // Ko'krak: a + b*bo'y + c*ko'krak qalinligi + d*bel eni + e*bel qalinligi. Ko'krak eni ataylab olinmagan:
 // old suratda qo'l va qo'ltiq uni buzadi, bazadagi eni esa siluetdagidan boshqacha o'lchangan.
 const GIRTH = {
-  erkak: { chest: [19.122, 0.036, 2.095, 0.689, 0.198], waist: [1.084, 1.664, 1.633, -0.001], hip: [2.354, 1.801, 1.332, 0.026] },
-  ayol: { chest: [15.74, 0.033, 2.314, 0.485, 0.084], waist: [3.049, 1.777, 1.402, -0.001], hip: [2.029, 1.816, 1.248, 0.042] },
+  erkak: { chest: [19.122, 0.036, 2.095, 0.689, 0.198], waist: [1.084, 1.664, 1.633, -0.001], hip: [2.354, 1.801, 1.332, 0.026], thigh: [1.058, 0.925, 1.316, -0.016] },
+  ayol: { chest: [15.74, 0.033, 2.314, 0.485, 0.084], waist: [3.049, 1.777, 1.402, -0.001], hip: [2.029, 1.816, 1.248, 0.042], thigh: [-2.188, 0.938, 1.235, 0.011] },
 };
-// Yonbosh surat bo'lmasa: ko'krak = a + b*bo'y + c*yelka (ancha noaniq)
-const SHOULDER = { erkak: [-9.925, -0.043, 2.417], ayol: [-5.016, -0.049, 2.393] };
+// Yonbosh surat bo'lmasa, faqat old suratdan (ancha noaniq): a + b*bo'ksa eni + c*bel eni + d*bo'y
+const FRONT = {
+  erkak: { chest: [26.781, 0.228, 2.024, 0.029], waist: [1.339, 0.14, 3.027, -0.062], hip: [5.163, 2.121, 0.677, 0.008], thigh: [3.782, 1.261, 0.653, -0.035] },
+  ayol: { chest: [24.498, 0.304, 1.85, 0.024], waist: [7.55, 0.001, 2.922, -0.056], hip: [5.446, 2.296, 0.378, 0.025], thigh: [1.104, 1.459, 0.327, -0.006] },
+};
+// Elka kengligi suyakdan suyakkacha (kiyim choki turadigan joy). Model yelka bo'g'imining markazini topadi,
+// suyak uchi undan tashqarida: 3D odamlarda va ANSUR II o'rtachasida nisbat 1,13
+const ACROMIAL = 1.13;
 
 // d: {chestD, navelW, navelD, waistW, waistD, hipW, hipD}, sm. Bolani 176 sm li kattaga mutanosib kattalashtirib hisoblaymiz.
 export function girths(sex, height, d) {
@@ -44,10 +50,13 @@ export function girths(sex, height, d) {
   const two = (m, w, t) => (m[0] + m[1] * w * k + m[2] * t * k + m[3] * h) / k;
   return {
     chest: (c[0] + c[1] * h + c[2] * d.chestD * k + c[3] * d.navelW * k + c[4] * d.navelD * k) / k,
-    waist: two(g.waist, d.waistW, d.waistD), hip: two(g.hip, d.hipW, d.hipD),
+    waist: two(g.waist, d.waistW, d.waistD), hip: two(g.hip, d.hipW, d.hipD), thigh: two(g.thigh, d.hipW, d.hipD),
   };
 }
-export const chestFromShoulder = (sex, height, shoulder) => { const m = SHOULDER[sex]; return m[0] + m[1] * height + m[2] * shoulder; };
+export function frontGirths(sex, height, waistW, hipW) {
+  const k = sex === 'bola' ? 176 / height : 1, g = FRONT[sex === 'bola' ? 'erkak' : sex];
+  return Object.fromEntries(Object.entries(g).map(([p, m]) => [p, (m[0] + (m[1] * hipW + m[2] * waistW + m[3] * height) * k) / k]));
+}
 
 // ---------- AR geometriyasi (metr, y yuqoriga) ----------
 // Kadr markazidan chiqqan nur: view.transform.matrix va projectionMatrix'dan
@@ -146,10 +155,8 @@ export function findBody(view, sex, lm, mask, mw, mh, w, h, heightCm = 165) {
     lines[part] = q;
   }
   if (view === 'front') {
-    let best = null;
-    for (let y = sh.y; y <= sh.y + H * 0.045; y += 1 / ky) { const q = run(y); if (q && (!best || q.r - q.l > best.r - best.l)) best = q; }
-    if (!best || best.r - best.l < joint * 0.95 || best.r - best.l > joint * 1.9) best = { l: sh.x - joint * 0.62, r: sh.x + joint * 0.62, y: sh.y };
-    lines.shoulder = best;
+    const half = joint * ACROMIAL / 2;
+    lines.shoulder = { l: sh.x - half, r: sh.x + half, y: sh.y - H * 0.025 };
   }
 
   let problem = null;
@@ -190,6 +197,6 @@ export function measure(front, side, o) {
       chestD: len(side.lines.chest, s2), navelW: len(front.navel, scale) * ratio(front), navelD: len(side.navel, s2) * ratio(side),
       waistW: len(front.lines.waist, scale), waistD: len(side.lines.waist, s2), hipW: len(front.lines.hip, scale), hipD: len(side.lines.hip, s2),
     }));
-  } else if (o.sex !== 'bola') out.chest = chestFromShoulder(o.sex, out.height, out.shoulder);
+  } else Object.assign(out, frontGirths(o.sex, out.height, len(front.lines.waist, scale), len(front.lines.hip, scale)));
   return out;
 }

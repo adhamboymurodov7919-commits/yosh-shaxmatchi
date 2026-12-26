@@ -314,7 +314,7 @@ function render() {
       near = (cust.switched ? 'Bo\'yi 150 sm dan past, shuning uchun bolalar jadvali olindi. ' : '') + `Bo'yiga qarab. Yosh taxminiy.${rows[i + 1] ? ` O'sishga: ${sizeName(rows[i + 1], sex)}.` : ''}`;
       extra = `Raqamli razmeri ${rows[i][2]}. Jadvalda ko'krak ${rows[i][col.chest]} sm.`;
       // Suratda ko'krak keyingi razmernikidan ham katta bo'lsa, kattaroq razmerni eslatamiz
-      if (v.chest && rows[i + 1] && v.chest > rows[i + 1][col.chest] + 3) extra += ' Suratda ko\'kragi bundan katta chiqdi: kattaroq razmerni ham kiydirib ko\'ring.';
+      if (cust.side && v.chest && rows[i + 1] && v.chest > rows[i + 1][col.chest] + 3) extra += ' Suratda ko\'kragi bundan katta chiqdi: kattaroq razmerni ham kiydirib ko\'ring.';
     }
   } else {
     i = rowFor(rows, col.chest, chest);
@@ -327,13 +327,13 @@ function render() {
       if (v.waist) {
         const w = rowFor(rows, col.waist, v.waist), b = rows[sex === 'ayol' ? Math.max(w, rowFor(rows, col.hip, v.hip)) : w];
         extra = (b ? (sex === 'erkak' ? `Shim ${sizeName(b, sex)}, jinsi ${b[4]}.` : `Shim va yubka ${sizeName(b, sex)}.`) : 'Bel jadvaldan tashqarida, shimni kiydirib ko\'ring.') + ' ' + extra;
-      } else extra += 'Shim razmeri uchun yonbosh surat kerak.';
+      }
     }
   }
   $('size').textContent = rows[i] ? sizeName(rows[i], sex) : '?'; $('size').classList.toggle('long', child);
   $('near').textContent = near; $('extra').textContent = extra; $('extra').hidden = !extra;
   const cells = [[`Bo'y (${cust.how})`, v.height, '']];
-  for (const [k, t] of [['chest', 'Ko\'krak'], ['waist', 'Bel'], ['hip', 'Son (bo\'ksa)']]) if (v[k] || (k === 'chest' && hasTape)) cells.push(k === 'chest' && hasTape ? [t + ' (lenta)', tape, ''] : [t, v[k], '≈']);
+  for (const [k, t] of [['shoulder', 'Elka kengligi'], ['chest', 'Ko\'krak'], ['waist', 'Bel'], ['hip', 'Son (bo\'ksa)'], ['thigh', 'Bitta son (oyoq)']]) if (v[k] || (k === 'chest' && hasTape)) cells.push(k === 'chest' && hasTape ? [t + ' (lenta)', tape, ''] : [t, v[k], '≈']);
   $('nums').replaceChildren(...cells.map(([t, x, pre]) => {
     const d = document.createElement('div'), dd = Object.assign(document.createElement('dd'), { className: 'num', textContent: `${pre}${fmt(x)} sm` });
     d.append(Object.assign(document.createElement('dt'), { textContent: t }), dd); return d;
@@ -341,7 +341,8 @@ function render() {
   $('tapeBox').hidden = child;
   $('diff').textContent = hasTape && v.chest ? `Ilova taxmini ${fmt(v.chest)} sm edi, farqi ${fmt(Math.abs(v.chest - tape))} sm.` : 'Lenta bilan o\'lchangan son aniqroq razmer beradi.';
   const notes = [];
-  if (cust.front && !cust.side && !child) notes.push('Yonbosh surat yo\'q, shuning uchun razmer ancha taxminiy.');
+  if (cust.front && !cust.side) notes.push('Yonbosh surat yo\'q, shuning uchun o\'lchamlar ancha taxminiy.');
+  if (!cust.front) notes.push('Elka, ko\'krak, bel va son chiqishi uchun surat oling.');
   for (const [k, t] of [['front', 'Old surat'], ['side', 'Yonbosh surat']]) if (cust[k]?.problem || cust[k]?.missing) notes.push(`${t}: ${(cust[k].problem || 'tana cheti aniq topilmadi, chiziqlarni qo\'lda to\'g\'rilang').toLowerCase()}.`);
   $('problem').textContent = notes.join(' '); $('problem').hidden = !notes.length;
   $('photoBox').hidden = !cust.front; $('tabs').hidden = !cust.side;
@@ -364,11 +365,11 @@ function label(g, text, x, y, u, W) {
   g.fillStyle = '#1a1710'; g.fillRect(x, y - u * 8, w, u * 16);
   g.fillStyle = '#f9cf1c'; g.textBaseline = 'middle'; g.fillText(text, x + u * 4, y + u);
 }
-const photo = $('photo'), PART = { chest: 'ko\'krak', waist: 'bel', hip: 'son', shoulder: 'yelka' };
+const photo = $('photo'), PART = { chest: 'ko\'krak', waist: 'bel', hip: 'son', shoulder: 'elka' };
 const viewNow = () => cust?.side ? radio('shotView') : 'front', shotNow = () => cust?.[viewNow()];
 const heightX = (m, W) => Math.max(W * .05, m.cx - (m.heel - m.top) * .33);
 let drag = null;
-function parts() { return !cust.side ? ['shoulder'] : viewNow() === 'side' ? ['chest', 'waist', 'hip'] : ['waist', 'hip']; }
+function parts() { return viewNow() === 'side' ? ['chest', 'waist', 'hip'] : ['shoulder', 'waist', 'hip']; }
 function handles() {
   const { marks: m, canvas } = shotNow(), hx = heightX(m, canvas.width), a = [['top', hx, m.top], ['heel', hx, m.heel]];
   for (const p of parts()) a.push([p + '.l', m.lines[p].l, m.lines[p].y], [p + '.r', m.lines[p].r, m.lines[p].y]);
